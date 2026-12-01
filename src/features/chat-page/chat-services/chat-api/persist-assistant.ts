@@ -813,6 +813,9 @@ export async function persistAssistantFromFinishEvent<TOOLS extends ToolSet>({
   if (compaction) {
     assistant.metadata = { ...((assistant.metadata as Record<string, unknown> | undefined) ?? {}), compaction };
   }
+  // The model of the answer goes on the row, so the chat page can decide
+  // after a reload if the answer gets the AI provenance marker.
+  assistant.metadata = { ...((assistant.metadata as Record<string, unknown> | undefined) ?? {}), model: modelConfig.id };
 
   // Ingest every container_file_citation source the model referenced into
   // the chat file store (the same Azure-blob-backed surface images use).

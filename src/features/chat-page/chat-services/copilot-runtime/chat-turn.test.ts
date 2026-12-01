@@ -59,6 +59,7 @@ import { recordSubAgentInteractions, runCopilotChatTurn, TURN_START_FAILED } fro
 import { ThreadBusyError } from "./thread-lease";
 import { TurnLimitError } from "./runtime-limits";
 import { MODEL_CONFIGS } from "../models";
+import { hasProvenanceMarker, markText } from "@/features/common/provenance/text-provenance-marker";
 import { abortPublisher, hasActivePublisher, __resetStreamPublishers } from "../chat-api/stream-publisher";
 
 const modelConfig = {
@@ -598,5 +599,60 @@ describe("runCopilotChatTurn: the Web toggle (COPILOT_WEB_SEARCH_DEFAULT)", () =
     const a = await webTurn("t-web-desc", true, "first");
     const b = await webTurn("t-web-desc", undefined, "second");
     expect(a.toolset.web_search.description).toBe(b.toolset.web_search.description);
+  });
+});
+
+describe("runCopilotChatTurn: pasted AI provenance markers", () => {
+  beforeEach(() => {
+    __resetStreamPublishers();
+    runCopilotTurn.mockReset();
+    uploads.written.clear();
+    uploads.entries = [];
+  });
+
+  async function turn(threadId: string, message: string, turnId: string) {
+    fakeTurnUntilAbort();
+    const base = ctx(threadId) as Record<string, unknown>;
+    await runCopilotChatTurn({
+      ctx: { ...base, turnId } as never,
+      payload: { message } as never,
+      modelConfig,
+      effectiveModel: "gpt-5.5" as never,
+      systemMessage: "sys",
+      toolset: {},
+    });
+    abortPublisher(threadId);
+    return runCopilotTurn.mock.calls.at(-1)![0] as {
+      prompt: string;
+      systemMessage: string;
+      finishMetadata: (u: unknown) => { model?: string };
+    };
+  }
+
+  it("the user text reaches the model without markers; the system message is byte-identical on two turns", async () => {
+    const marked = markText("Copied answer.");
+    expect(hasProvenanceMarker(marked)).toBe(true);
+    const first = await turn("t-prov", `Is this right? ${marked}`, "turn-p1");
+    const second = await turn("t-prov", "Next question.", "turn-p2");
+    expect(first.prompt).toBe("Is this right? Copied answer.");
+    expect(hasProvenanceMarker(first.prompt)).toBe(false);
+    expect(second.systemMessage).toBe(first.systemMessage);
+  });
+
+  it("a large marked paste is saved and sent without markers", async () => {
+    const big = markText("Line of pasted text.\n\n".repeat(1500));
+    await turn("t-prov-big", big, "turn-pbig");
+    const saved = uploads.written.get("/workspace/uploads/pasted-text-turn-pbig.txt");
+    expect(saved).toBeDefined();
+    expect(hasProvenanceMarker(saved!)).toBe(false);
+  });
+
+  it("the finish metadata names the model, for the chat page's marker decision", async () => {
+    const input = await turn("t-prov-meta", "hello", "turn-pm");
+    const meta = input.finishMetadata({
+      inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0,
+      reasoningTokens: 0, calls: 1, byModel: {}, bySubAgent: {},
+    });
+    expect(meta.model).toBe("gpt-5.5");
   });
 });
