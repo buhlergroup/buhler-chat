@@ -41,6 +41,7 @@ import {
 } from "../chat-thread-read";
 import { resolveThreadAgent } from "@/features/persona-page/persona-services/persona-access";
 import { uiMessagesFromChatMessages } from "./message-adapter";
+import { withoutProvenanceMarkersInRows, withoutUserProvenanceMarkers } from "./strip-input-provenance";
 import { compareByCodepoint } from "../tools/stabilize-toolset";
 import { getBase64ImageReference } from "../chat-image-persistence-service";
 import { isImageReference } from "../chat-image-persistence-utils";
@@ -302,7 +303,10 @@ async function compactHistory(input: {
   // never over budget.
   const measuredPromptTokens = input.threadUsageLastPromptTokens;
 
-  const plan = planHistoryTrim(retained, {
+  // Pasted AI provenance markers carry no meaning: the trim plan, the
+  // summariser and the model get the rows without them. Nothing is written
+  // back; the stored rows keep their text.
+  const plan = planHistoryTrim(withoutProvenanceMarkersInRows(retained), {
     budget,
     minKeptTurns: resolveHistoryProtectedTurns({
       envProtectedTurns: process.env.HISTORY_PROTECTED_TURNS,
@@ -734,8 +738,11 @@ export async function loadThreadContext(
       : {}),
   });
 
-  const history = await resolveHistoryFileRefs(
-    uiMessagesFromChatMessages(keptRows),
+  // Pasted provenance markers in earlier user messages do not go to the
+  // model: the Copilot path sends this history as the prior turns. The
+  // stored rows keep them.
+  const history = withoutUserProvenanceMarkers(
+    await resolveHistoryFileRefs(uiMessagesFromChatMessages(keptRows)),
   );
 
   // The summary replaces the rows it covers, so it goes at the very front of

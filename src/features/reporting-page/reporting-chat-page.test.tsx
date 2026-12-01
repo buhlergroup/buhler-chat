@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ReportingChatPage from "./reporting-chat-page";
+import { hasProvenanceMarker, markText } from "@/features/common/provenance/text-provenance-marker";
 import type { ChatMessageModel, ChatDocumentModel, ChatRole } from "../chat-page/chat-services/models";
 
 // Heavy sub-components — stub to isolate the unit under test
@@ -181,5 +182,28 @@ describe("reporting-chat-page.unit.006 — strips extension key namespace from p
     render(<ReportingChatPage messages={messages} chatDocuments={[]} />);
     const area = screen.getByTestId("chat-message-area");
     expect(area).toHaveAttribute("data-name", "AI");
+  });
+});
+
+describe("ReportingChatPage: AI provenance marker", () => {
+  const ANSWER = "The seal must be changed every six months.";
+  const settings = { enabled: true, providerWatermarkModels: ["gpt-6.2-sol"] };
+
+  it("PROVREP-1: an AI answer is shown with the marker; user messages, watermarked models and app texts are not", () => {
+    const messages = [
+      makeMessage("u1", ANSWER, "user"),
+      { ...makeMessage("a1", ANSWER, "assistant", "AI"), model: "grok-4.3" },
+      { ...makeMessage("a2", ANSWER, "assistant", "AI"), model: "gpt-6.2-sol" },
+      { ...makeMessage("a3", ANSWER, "assistant", "AI"), appMessage: true },
+    ];
+    render(<ReportingChatPage messages={messages} chatDocuments={[]} provenance={settings} />);
+    const shown = screen.getAllByTestId("message-content").map((el) => el.textContent ?? "");
+    expect(shown).toEqual([ANSWER, markText(ANSWER), ANSWER, ANSWER]);
+    expect(hasProvenanceMarker(shown[1])).toBe(true);
+  });
+
+  it("PROVREP-2: no settings: nothing is marked", () => {
+    render(<ReportingChatPage messages={[makeMessage("a1", ANSWER, "assistant", "AI")]} chatDocuments={[]} />);
+    expect(hasProvenanceMarker(screen.getByTestId("message-content").textContent ?? "")).toBe(false);
   });
 });
