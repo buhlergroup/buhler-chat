@@ -168,6 +168,7 @@ vi.mock("@/features/chat-page/chat-services/copilot-runtime/runtime-selection", 
 vi.mock("@/features/chat-page/chat-services/copilot-runtime/runtime-flag", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/chat-page/chat-services/copilot-runtime/runtime-flag")>()),
   copilotProviderFor: vi.fn(() => "azure"),
+  copilotServesModel: vi.fn(() => true),
 }));
 const mockRunCopilotChatTurn = vi.fn(async (_args: unknown) => new Response("ok"));
 vi.mock("@/features/chat-page/chat-services/copilot-runtime/chat-turn", () => ({
@@ -181,7 +182,7 @@ import { POST } from "../route";
 const CTX = {
   thread: {
     id: "t1",
-    selectedModel: "gpt-4o",
+    selectedModel: "gpt-6.2-sol",
     personaMessage: "",
     defaultTools: undefined,
     codeInterpreterContainerId: undefined,
@@ -201,14 +202,15 @@ const CTX = {
 };
 const MODEL_RESULT = {
   modelConfig: {
-    id: "gpt-4o",
+    id: "gpt-6.2-sol",
+    provider: "azure",
     supportsReasoning: false,
     supportsResponsesAPI: true,
     pricing: undefined,
   },
   fallbackInfo: { fellBack: false },
   effectiveReasoningEffort: undefined,
-  selectedModel: "gpt-4o",
+  selectedModel: "gpt-6.2-sol",
 };
 
 function makeRequest(contentObj: object, imageFields: string[] = []) {

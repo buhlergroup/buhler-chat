@@ -617,7 +617,7 @@ describe("runCopilotChatTurn: pasted AI provenance markers", () => {
       ctx: { ...base, turnId } as never,
       payload: { message } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -645,7 +645,7 @@ describe("runCopilotChatTurn: pasted AI provenance markers", () => {
       ctx: { ...(ctx("t-prov-start") as Record<string, unknown>), turnId: "turn-ps" } as never,
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -664,7 +664,7 @@ describe("runCopilotChatTurn: pasted AI provenance markers", () => {
       .filter((l) => l.startsWith("data: "))
       .map((l) => { try { return JSON.parse(l.slice(6)); } catch { return null; } })
       .find((c) => c?.type === "start");
-    expect(start?.messageMetadata).toEqual({ model: "gpt-5.5" });
+    expect(start?.messageMetadata).toEqual({ model: "gpt-6.2-sol" });
   });
 
   it("withStartMetadata adds to the start chunk and keeps its own metadata; other chunks pass", async () => {
@@ -694,6 +694,6 @@ describe("runCopilotChatTurn: pasted AI provenance markers", () => {
       inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0,
       reasoningTokens: 0, calls: 1, byModel: {}, bySubAgent: {},
     });
-    expect(meta.model).toBe("gpt-5.5");
+    expect(meta.model).toBe("gpt-6.2-sol");
   });
 });
