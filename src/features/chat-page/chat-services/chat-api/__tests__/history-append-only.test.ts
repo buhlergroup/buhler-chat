@@ -900,3 +900,57 @@ describe("history.append-only.008 — every current model only ever appends", ()
     },
   );
 });
+
+describe("history.append-only.009 — pasted AI provenance markers in the prior turns (Copilot path)", () => {
+  // A user can paste a marked answer (text-provenance-marker.ts) into the
+  // input field. The stored row keeps the text as it is. The Copilot path
+  // seeds a session with ctx.history minus the current message
+  // (chat-turn.ts: priorHistory), so ctx.history must hold no markers.
+  const MARKED = markText("Earlier answer text.");
+
+  function userTexts(messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }>): string[] {
+    return messages
+      .filter((m) => m.role === "user")
+      .map((m) => m.parts.map((p) => (p.type === "text" ? p.text ?? "" : "")).join(""));
+  }
+
+  it("stored user rows reach ctx.history without markers; the stored rows stay as they are", async () => {
+    expect(hasProvenanceMarker(MARKED)).toBe(true);
+    const rows = persistedTurn(`Please check: ${MARKED}`, "Checked.");
+    mockEnsureThread.mockResolvedValue({ status: "OK", response: makeThread() });
+    mockFindHistory.mockResolvedValue({ status: "OK", response: rows });
+    const ctx = await loadThreadContext(prompt("next question"));
+    const prior = ctx.history.slice(0, -1);
+    expect(userTexts(prior as never)).toEqual(["Please check: Earlier answer text."]);
+    expect(hasProvenanceMarker(JSON.stringify(prior))).toBe(false);
+    expect(rows[0].content).toBe(`Please check: ${MARKED}`);
+  });
+
+  it("the history summariser gets the dropped rows without markers", async () => {
+    const rows: unknown[] = [];
+    for (let i = 0; i < 20; i++) {
+      rows.push(makeRow("user", `${"u".repeat(900)} ${MARKED}`), makeRow("assistant", "a".repeat(900)));
+    }
+    process.env.HISTORY_TOKEN_BUDGET = "6000";
+    process.env.HISTORY_PROTECTED_TURNS = "5";
+    mockEnsureThread.mockResolvedValue({ status: "OK", response: measuredThread(10_000) });
+    mockFindHistory.mockResolvedValue({ status: "OK", response: rows });
+    await loadThreadContext(prompt("question"));
+    expect(mockRecordCompaction).toHaveBeenCalledTimes(1);
+    const dropped = (mockRecordCompaction.mock.calls[0][0] as { droppedMessages: Array<{ content: string }> }).droppedMessages;
+    expect(dropped.length).toBeGreaterThan(0);
+    for (const row of dropped) expect(hasProvenanceMarker(row.content)).toBe(false);
+    // The stored rows keep the marker.
+    expect(hasProvenanceMarker((rows[0] as { content: string }).content)).toBe(true);
+  });
+
+  it("the prior turns are the same on two turns of the same thread (prompt cache)", async () => {
+    const rows = persistedTurn(`look at ${MARKED}`, "Looked.");
+    mockEnsureThread.mockResolvedValue({ status: "OK", response: makeThread() });
+    mockFindHistory.mockResolvedValue({ status: "OK", response: rows });
+    const turnN = (await loadThreadContext(prompt("q1"))).history.slice(0, -1);
+    mockFindHistory.mockResolvedValue({ status: "OK", response: [...rows, ...persistedTurn("q1", "a1")] });
+    const turnNPlus1 = (await loadThreadContext(prompt("q2"))).history.slice(0, -1);
+    expect(JSON.stringify(turnNPlus1.slice(0, turnN.length))).toBe(JSON.stringify(turnN));
+  });
+});

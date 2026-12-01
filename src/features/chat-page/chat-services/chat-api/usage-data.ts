@@ -133,6 +133,11 @@ export function computeTokenCostUsd({
 /** Metadata attached to streamed assistant messages. */
 export interface ChatMessageMetadata {
   usage?: RequestUsageMetadata;
+  /**
+   * The model id of the answer (ModelConfig.id). The chat page uses it to
+   * decide if the answer gets the AI provenance marker.
+   */
+  model?: string;
 }
 
 export interface ComputeRequestUsageArgs {

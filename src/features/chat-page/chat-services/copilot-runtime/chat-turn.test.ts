@@ -55,10 +55,11 @@ vi.mock("../chat-thread-service", () => ({ UpdateChatTitle: () => updateTitle() 
 const upsert = vi.fn(async (_row: unknown) => undefined);
 vi.mock("../chat-message-service", () => ({ UpsertChatMessage: (row: unknown) => upsert(row) }));
 
-import { recordSubAgentInteractions, runCopilotChatTurn, TURN_START_FAILED } from "./chat-turn";
+import { recordSubAgentInteractions, runCopilotChatTurn, TURN_START_FAILED, withStartMetadata } from "./chat-turn";
 import { ThreadBusyError } from "./thread-lease";
 import { TurnLimitError } from "./runtime-limits";
 import { MODEL_CONFIGS } from "../models";
+import { hasProvenanceMarker, markText } from "@/features/common/provenance/text-provenance-marker";
 import { abortPublisher, hasActivePublisher, __resetStreamPublishers } from "../chat-api/stream-publisher";
 
 const modelConfig = {
@@ -598,5 +599,101 @@ describe("runCopilotChatTurn: the Web toggle (COPILOT_WEB_SEARCH_DEFAULT)", () =
     const a = await webTurn("t-web-desc", true, "first");
     const b = await webTurn("t-web-desc", undefined, "second");
     expect(a.toolset.web_search.description).toBe(b.toolset.web_search.description);
+  });
+});
+
+describe("runCopilotChatTurn: pasted AI provenance markers", () => {
+  beforeEach(() => {
+    __resetStreamPublishers();
+    runCopilotTurn.mockReset();
+    uploads.written.clear();
+    uploads.entries = [];
+  });
+
+  async function turn(threadId: string, message: string, turnId: string) {
+    fakeTurnUntilAbort();
+    const base = ctx(threadId) as Record<string, unknown>;
+    await runCopilotChatTurn({
+      ctx: { ...base, turnId } as never,
+      payload: { message } as never,
+      modelConfig,
+      effectiveModel: "gpt-5.5" as never,
+      systemMessage: "sys",
+      toolset: {},
+    });
+    abortPublisher(threadId);
+    return runCopilotTurn.mock.calls.at(-1)![0] as {
+      prompt: string;
+      systemMessage: string;
+      finishMetadata: (u: unknown) => { model?: string };
+    };
+  }
+
+  it("the user text reaches the model without markers", async () => {
+    const marked = markText("The seal must be changed every six months.");
+    expect(hasProvenanceMarker(marked)).toBe(true);
+    const input = await turn("t-prov", `Is this right? ${marked}`, "turn-p1");
+    expect(input.prompt).toBe("Is this right? The seal must be changed every six months.");
+    expect(hasProvenanceMarker(input.prompt)).toBe(false);
+    // The system message: see route-copilot-provenance.test.ts, which builds
+    // the real one for two turns of a thread.
+  });
+
+  it("the start chunk of the stream names the model, so a streaming answer is decided right away", async () => {
+    fakeTurnUntilAbort();
+    const res = await runCopilotChatTurn({
+      ctx: { ...(ctx("t-prov-start") as Record<string, unknown>), turnId: "turn-ps" } as never,
+      payload: { message: "hello" } as never,
+      modelConfig,
+      effectiveModel: "gpt-5.5" as never,
+      systemMessage: "sys",
+      toolset: {},
+    });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    while (!text.includes("\"type\":\"start\"")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    abortPublisher("t-prov-start");
+    await reader.cancel().catch(() => undefined);
+    const start = text
+      .split(String.fromCharCode(10))
+      .filter((l) => l.startsWith("data: "))
+      .map((l) => { try { return JSON.parse(l.slice(6)); } catch { return null; } })
+      .find((c) => c?.type === "start");
+    expect(start?.messageMetadata).toEqual({ model: "gpt-5.5" });
+  });
+
+  it("withStartMetadata adds to the start chunk and keeps its own metadata; other chunks pass", async () => {
+    const chunks = [
+      { type: "start", messageMetadata: { a: 1 } },
+      { type: "text-delta", id: "t", delta: "x" },
+    ] as UIMessageChunk[];
+    const out: UIMessageChunk[] = [];
+    await new ReadableStream<UIMessageChunk>({ start(c) { chunks.forEach((x) => c.enqueue(x)); c.close(); } })
+      .pipeThrough(withStartMetadata({ model: "m1" }))
+      .pipeTo(new WritableStream({ write(c) { out.push(c); } }));
+    expect(out[0]).toEqual({ type: "start", messageMetadata: { a: 1, model: "m1" } });
+    expect(out[1]).toEqual(chunks[1]);
+  });
+
+  it("a large marked paste is saved and sent without markers", async () => {
+    const big = markText("Line of pasted text.\n\n".repeat(1500));
+    await turn("t-prov-big", big, "turn-pbig");
+    const saved = uploads.written.get("/workspace/uploads/pasted-text-turn-pbig.txt");
+    expect(saved).toBeDefined();
+    expect(hasProvenanceMarker(saved!)).toBe(false);
+  });
+
+  it("the finish metadata names the model, for the chat page's marker decision", async () => {
+    const input = await turn("t-prov-meta", "hello", "turn-pm");
+    const meta = input.finishMetadata({
+      inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0,
+      reasoningTokens: 0, calls: 1, byModel: {}, bySubAgent: {},
+    });
+    expect(meta.model).toBe("gpt-5.5");
   });
 });

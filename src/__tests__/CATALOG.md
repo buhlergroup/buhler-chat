@@ -47,6 +47,7 @@ This catalog enumerates concrete test cases for an implementation agent. It does
 - [main-menu — components](#main-menu--components)
 - [globals — message store](#globals--message-store)
 - [ui — markdown / citations / code-block](#ui--markdown--citations--code-block)
+- [common — AI provenance marker](#common--ai-provenance-marker)
 - [API routes — /api/chat](#api-routes--apichat)
 - [API routes — /api/code-interpreter/upload](#api-routes--apicode-interpreterupload)
 - [API routes — /api/code-interpreter/file/[fileId]](#api-routes--apicode-interpreterfilefileid)
@@ -767,6 +768,36 @@ Skipping primitives. Focus on rendering logic.
 | ui.unit.markdown.004 | markdown/citation.tsx | Inline citation `[1]` renders as link/marker referencing a citation id | unit | — | Render with citation list | Link/role exists for citation 1 |
 | ui.unit.markdown.005 | markdown/citation-slider.tsx | Renders all citation cards and supports keyboard navigation | unit | 3 citations | Render | 3 cards; left/right arrow updates aria-current |
 | ui.unit.error.001 | error/display-error.tsx | Renders array of error messages from ServerActionResponse | unit | Pass errors `[{message:"a"},{message:"b"}]` | Render | Both messages visible; role="alert" present |
+
+---
+
+## common — AI provenance marker
+
+Targets: `features/common/provenance/*`, `components/ai-elements/remark-provenance-marker.ts`, the copy buttons in `features/chat-page/chat-page.tsx` and `features/reporting-page/reporting-chat-page.tsx`, the model-input path of the Copilot runtime.
+
+| ID | Target file | Case title | Type | Preconditions/mocks | Steps | Expected outcome |
+|---|---|---|---|---|---|---|
+| PROV-1..3 | provenance/text-provenance-marker.ts | Marker format: 22 code points, U+2060 frame, 20 payload bits in U+200B/U+200C, no tag or bidi characters, payload decodes to "AI" v1; suffix is a space plus the marker | unit | — | Inspect `PROVENANCE_MARKER`, `PROVENANCE_SUFFIX`; `readProvenanceMarker` | Format as documented; `{ text: "AI", version: 1 }` |
+| PROV-4..7 | provenance/text-provenance-marker.ts | `hasProvenanceMarker` / `stripProvenanceMarkers`: round trip, lone zero-width characters kept, markers removed with the one space before them | unit | — | Mark, detect, strip | strip(mark(x)) === x; non-marker characters stay |
+| PROV-8..11 | provenance/text-provenance-marker.ts | `markText`: idempotent; space + marker per long paragraph, heading (ATX and setext), list item, block quote | unit | — | markText on prose markdown | Exact output strings; heading syntax intact |
+| PROV-12 | provenance/text-provenance-marker.ts | Tables get no marker | unit | — | markText on a table | Table unchanged |
+| PROV-13..17, 19 | provenance/text-provenance-marker.ts | Code cases: ``` fence, ~~~ fence, fence in a list item, indented code, inline code, code block still open (streaming) | unit | — | markText | No marker character in any code; prose around it marked |
+| PROV-18 | provenance/text-provenance-marker.ts | Short blocks (under 3 words or 20 characters) stay clean | unit | — | markText on "42", host names, one-word items | Unchanged |
+| PROV-20..25 | provenance/text-provenance-marker.ts | Links and bare URLs with punctuation after them, html blocks, image-only paragraphs, `$$` blocks, empty text, CRLF, marker inside code of the input | unit | — | markText | URLs whole; skipped blocks unchanged |
+| PROV-26..27 | provenance/text-provenance-marker.ts | One marker per long block; bold at block end still closes | unit | — | markText | Counts and exact strings |
+| PROV-28..29 | provenance/text-provenance-marker.ts | Over 200 KB returned unchanged; about linear (4x text, under 10x time), 100 KB under 2 s | unit | — | markText on big inputs, best of 3 | Unchanged / linear |
+| PROV-P0..P17, P-all | provenance/text-provenance-marker.ts | Property test over a corpus of typical answers (emphasis at block end, headings, numbered steps, links, autolinks, emails, tables, code, math, nested lists, footnotes, tasks) | unit | — | parse(strip(mark(x))) and parse(mark(x)) vs parse(x) | Same mdast structure (marker text ignored); no marker in code or link URLs |
+| PROVSET-1..8 | provenance/text-provenance-settings.ts + text-provenance-policy.ts | Settings and decision: empty list, list with the model, missing model, off values, on values, unknown value (stays on, one warning), user role, app text | unit | env object; logger mocked | `getTextProvenanceSettings(env)`; `shouldMarkAnswer` | As stated |
+| PROVR-1..2 | ai-elements/remark-provenance-marker.ts | remark plugin on mdast: idempotent; tables unmarked; space + marker after a link, not in its URL or text | unit | — | Run plugin twice on a parsed tree | One marker per block; link node unchanged |
+| PROVR-3..12, 15 | ai-elements/response.tsx | Rendered answer: prop off gives no marker; headings, paragraphs, list items, block quote marked once; short blocks and tables unmarked; code (```/~~~/indented/list fence/inline/open fence), link hrefs, bare URL with a period, bold at block end, image-only paragraphs, `$$` blocks | unit | — | Render `<Response provenanceMarker>` | No marker in code, cells or hrefs; emphasis renders; counts as expected |
+| PROVR-13..14 | ai-elements/rich-response.tsx + code-block.tsx | Code block copy buttons (CodeBlockCopyButton and Streamdown's own button) copy exact code from a marked answer | unit | mock `navigator.clipboard.writeText` | Click the copy button | writeText gets the code without any marker character |
+| PROVPAGE-1..9 | chat-page/chat-page.tsx | Copy answer button and screen: marked outside code for a non-watermarked model, exact text for a listed model, marked without a model, user message exact, feature off exact; streaming answer of a listed model unmarked; streaming answer of another model marked; app text (sentinel) unmarked | unit | mock `useChat` messages with `metadata.model` / `appMessage`, status | Click "Copy message" | writeText gets `markText(text)` or the exact text as stated |
+| workspace paste (marked) | chat-page/chat-page.tsx | A big pasted marked answer becomes an upload file without markers | unit | chat-page-workspace harness | Paste over the limit | Uploaded file text has no marker |
+| PROVREP-1..2 | reporting-page/reporting-chat-page.tsx | Admin view shows AI answers marked; user messages, watermarked models and app texts unmarked; no settings, no marker | unit | MessageContent stubbed | Render | Shown text as stated |
+| PROVMSG-1..3 | chat-api/message-adapter.ts | Assistant `model` round trip row ⇄ UIMessage metadata; absent on old rows; no change to model messages | unit | — | Convert both ways; convertToModelMessages | `model` kept; model messages identical |
+| history.append-only.009 | chat-api/thread-context.ts (prior turns of the Copilot path) | Pasted markers do not reach `ctx.history`; the summariser gets dropped rows without markers; stored rows keep the raw text; prior turns identical on two turns | unit | history-append-only harness | loadThreadContext | No marker in ctx.history or summariser input; stored rows unchanged |
+| copilot.chat-turn provenance | copilot-runtime/chat-turn.ts | Prompt without markers; large marked paste saved without markers; start chunk carries `{ model }`; withStartMetadata keeps other metadata; finish metadata names the model | unit | chat-turn harness | runCopilotChatTurn; read the SSE body | As stated |
+| route.copilot.provenance | app/(authenticated)/api/chat/route.ts | Copilot path: the real system message is byte-identical on two turns of one thread, the second with a pasted marked answer | unit | route.test mocks + Copilot switch on; runCopilotChatTurn captured | POST twice | Same systemMessage, no marker in it |
 
 ---
 
