@@ -37,6 +37,7 @@ vi.mock("@/features/chat-page/chat-services/models", async (importOriginal) => {
 import { ChatPage } from "../chat-page";
 import type { ChatThreadModel } from "../chat-services/models";
 import { DEFAULT_MODEL } from "../chat-services/models";
+import { hasProvenanceMarker, markText } from "@/features/common/provenance/text-provenance-marker";
 
 /** jsdom's File has no text(). */
 const readText = (file: Blob) =>
@@ -117,6 +118,31 @@ describe("ChatPage: chat workspace chips and Files panel", () => {
     expect(upload.mock.calls[0][0].get("id")).toBe("thread1");
     await waitFor(() => expect(screen.getByTestId("workspace-upload-chips")).toHaveTextContent(file.name));
     expect(input).toHaveValue("");
+  });
+
+  it("Copilot path: a big pasted marked answer becomes a text file without AI provenance markers", async () => {
+    const { UploadFileToAgentWorkspace } = await import(
+      "@/features/chat-page/chat-services/copilot-runtime/workspace-upload-actions"
+    );
+    const upload = vi.mocked(UploadFileToAgentWorkspace);
+    upload.mockImplementation(async (fd: FormData) => {
+      const file = fd.get("file") as File;
+      return {
+        status: "OK",
+        response: { handled: true, path: `/workspace/uploads/${file.name}`, size: file.size, modified: "2026-01-01T00:00:00.000Z" },
+      };
+    });
+    render(<ChatPage {...pageProps} workspace={{ uploads: [], fileCount: 0, pastedTextLimitBytes: 100 }} />);
+    const input = screen.getByPlaceholderText("Type your message...");
+    const answer = `The seal must be changed every six months.${"\n\n"}`.repeat(5);
+    const marked = markText(answer);
+    expect(hasProvenanceMarker(marked)).toBe(true);
+    const clipboardData = { getData: (t: string) => (t === "text/plain" ? marked : ""), items: [], files: [] };
+    expect(fireEvent.paste(input, { clipboardData })).toBe(false);
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    const text = await readText(upload.mock.calls[0][0].get("file") as File);
+    expect(hasProvenanceMarker(text)).toBe(false);
+    expect(text).toBe(answer);
   });
 
   it("AI SDK path: a big paste stays text", () => {

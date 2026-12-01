@@ -15,7 +15,7 @@ import { shouldMarkAnswer, type TextProvenanceSettings } from "@/features/common
 interface ReportingChatPageProps {
   messages: Array<ChatMessageModel>;
   chatDocuments: Array<ChatDocumentModel>;
-  /** The AI provenance marker settings. Absent: copy gives the stored text. */
+  /** The AI provenance marker settings. Absent: no message gets the marker. */
   provenance?: TextProvenanceSettings | null;
 }
 
@@ -25,6 +25,14 @@ export default function ReportingChatPage(props: ReportingChatPageProps) {
       <ChatMessageContainer>
         <ChatMessageContentArea>
           {props.messages.map((message) => {
+            // An AI answer is shown and copied with the provenance marker.
+            const marked = shouldMarkAnswer(
+              props.provenance,
+              message.role,
+              message.model,
+              message.appMessage === true,
+            );
+            const content = marked ? markText(message.content) : message.content;
             return (
               <ChatMessageArea
                 key={message.id}
@@ -35,18 +43,13 @@ export default function ReportingChatPage(props: ReportingChatPageProps) {
                 }
                 role={message.role}
                 onCopy={() => {
-                  // An AI answer is copied with the provenance marker.
-                  navigator.clipboard.writeText(
-                    shouldMarkAnswer(props.provenance, message.role, message.model)
-                      ? markText(message.content)
-                      : message.content,
-                  );
+                  navigator.clipboard.writeText(content);
                 }}
                 profilePicture={
                   message.role === "assistant" ? "/ai-icon.png" : undefined
                 }
               >
-                <MessageContent message={message} />
+                <MessageContent message={marked ? { ...message, content } : message} />
               </ChatMessageArea>
             );
           })}

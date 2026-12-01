@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createIdGenerator, createUIMessageStream, createUIMessageStreamResponse } from "ai";
+import { createIdGenerator, createUIMessageStream, createUIMessageStreamResponse, type UIMessageChunk } from "ai";
 import type { Tool as AiTool } from "@ai-sdk/provider-utils";
 import { userHashedId } from "@/features/auth-page/helpers";
 import { logError, logInfo, logWarn } from "@/features/common/services/logger";
@@ -96,6 +96,8 @@ export async function runCopilotChatTurn(args: CopilotChatTurnArgs): Promise<Res
       content: text,
       type: "CHAT_MESSAGE",
       turnId: ctx.turnId,
+      // A fixed text of the app, not a model answer: no AI provenance marker.
+      appMessage: true,
     });
   };
 
@@ -289,7 +291,10 @@ export async function runCopilotChatTurn(args: CopilotChatTurnArgs): Promise<Res
         return TURN_START_FAILED;
       },
       execute: ({ writer }) => {
-        writer.merge(handle.stream);
+        // The model id rides on the start chunk too: the chat page decides
+        // during the stream (not only at the finish) if the answer gets the
+        // AI provenance marker.
+        writer.merge(handle.stream.pipeThrough(withStartMetadata({ model: modelConfig.id })));
       },
     }),
   });
@@ -323,4 +328,24 @@ export function recordSubAgentInteractions(
       }),
     );
   }
+}
+
+/**
+ * Adds metadata to the `start` chunk of a UI message stream. The client
+ * merges it into the assistant message's metadata as soon as the stream
+ * starts. Other chunks pass through as they are.
+ */
+export function withStartMetadata(
+  metadata: Record<string, unknown>,
+): TransformStream<UIMessageChunk, UIMessageChunk> {
+  return new TransformStream<UIMessageChunk, UIMessageChunk>({
+    transform(chunk, controller) {
+      if (chunk.type === "start") {
+        const existing = (chunk.messageMetadata ?? {}) as Record<string, unknown>;
+        controller.enqueue({ ...chunk, messageMetadata: { ...existing, ...metadata } });
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  });
 }

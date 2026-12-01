@@ -1162,6 +1162,12 @@ export interface ChatMessageModel {
    * rows written before this existed: those answers get the marker.
    */
   model?: string;
+  /**
+   * True on an assistant row that holds a fixed text of the app (a sentinel
+   * for an empty or failed turn), not a model answer. It gets no AI
+   * provenance marker. Absent on model answers and older rows.
+   */
+  appMessage?: boolean;
   type: typeof MESSAGE_ATTRIBUTE;
   reasoningState?: any;
   /**
