@@ -1,5 +1,6 @@
 import { ChatPage } from "@/features/chat-page/chat-page";
 import { DEFAULT_MODEL } from "@/features/chat-page/chat-services/models";
+import { getTextProvenanceSettings } from "@/features/common/provenance/text-provenance-settings";
 import { FindAllChatDocuments } from "@/features/chat-page/chat-services/chat-document-store";
 import { FindWorkspaceSummaryForCurrentUser } from "@/features/chat-page/chat-services/copilot-runtime/workspace-page-data";
 import { FindAllChatMessagesForCurrentUser } from "@/features/chat-page/chat-services/chat-message-service";
@@ -73,6 +74,7 @@ export default async function Home(props: HomeParams) {
       workspace={workspace}
       extensions={extensionResponse.response}
       defaultModel={DEFAULT_MODEL}
+      provenance={getTextProvenanceSettings()}
       compactionMarker={threadCompactionMarker(historySummary)}
     />
   );

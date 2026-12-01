@@ -275,6 +275,7 @@ export function uiMessagesFromChatMessages(rows: ChatMessageModel[]): UIMessage[
             reasoningDurationMs: row.reasoningDurationMs,
           }),
           ...(row.stepLayout !== undefined && { stepLayout: row.stepLayout }),
+          ...(row.model !== undefined && { model: row.model }),
         },
         parts,
       };
@@ -481,6 +482,7 @@ export function chatMessagesFromUIMessages(
       const reasoningState = meta.reasoningState;
       const reasoningDurationMs =
         typeof meta.reasoningDurationMs === "number" ? meta.reasoningDurationMs : undefined;
+      const model = typeof meta.model === "string" && meta.model.length > 0 ? meta.model : undefined;
       const compaction =
         meta.compaction && typeof meta.compaction === "object"
           ? (meta.compaction as ChatMessageModel["compaction"])
@@ -502,6 +504,7 @@ export function chatMessagesFromUIMessages(
         ...(reasoningDurationMs !== undefined && { reasoningDurationMs }),
         ...(stepLayout !== undefined && { stepLayout }),
         ...(compaction !== undefined && { compaction }),
+        ...(model !== undefined && { model }),
       });
 
       // Each DynamicToolUIPart → one tool row.

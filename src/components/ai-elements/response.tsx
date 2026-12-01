@@ -4,6 +4,7 @@ import { cn } from '@/features/ui/lib';
 import { type ComponentProps, memo, useMemo } from 'react';
 import { Streamdown, defaultRemarkPlugins, type LinkSafetyConfig, type StreamdownProps } from 'streamdown';
 import { remarkWorkspaceLinks } from './remark-workspace-links';
+import { remarkProvenanceMarker } from './remark-provenance-marker';
 
 type ResponseProps = ComponentProps<typeof Streamdown> & {
   /**
@@ -12,13 +13,31 @@ type ResponseProps = ComponentProps<typeof Streamdown> & {
    * are left to the sanitizer as they are.
    */
   workspaceThreadId?: string | undefined;
+  /**
+   * True for an AI answer that gets the provenance marker: an invisible
+   * marker at the end of each prose block (see remark-provenance-marker).
+   * Code blocks and inline code never get it.
+   */
+  provenanceMarker?: boolean | undefined;
 };
 
 type RemarkPlugins = NonNullable<StreamdownProps['remarkPlugins']>;
 
-/** Streamdown's own remark plugins plus the workspace link rewrite. */
-function workspaceRemarkPlugins(threadId: string): RemarkPlugins {
-  return [...Object.values(defaultRemarkPlugins), [remarkWorkspaceLinks, { threadId }]];
+/**
+ * Streamdown's own remark plugins plus the optional workspace link rewrite
+ * and the optional provenance marker. Undefined when neither is on, so
+ * Streamdown keeps its defaults.
+ */
+function extraRemarkPlugins(
+  threadId: string | undefined,
+  provenanceMarker: boolean,
+): RemarkPlugins | undefined {
+  if (!threadId && !provenanceMarker) return undefined;
+  return [
+    ...Object.values(defaultRemarkPlugins),
+    ...(threadId ? [[remarkWorkspaceLinks, { threadId }] as RemarkPlugins[number]] : []),
+    ...(provenanceMarker ? [remarkProvenanceMarker] : []),
+  ];
 }
 
 /**
@@ -43,10 +62,10 @@ const defaultLinkSafety: LinkSafetyConfig = {
 };
 
 export const Response = memo(
-  ({ className, workspaceThreadId, ...props }: ResponseProps) => {
+  ({ className, workspaceThreadId, provenanceMarker, ...props }: ResponseProps) => {
     const remarkPlugins = useMemo(
-      () => (workspaceThreadId ? workspaceRemarkPlugins(workspaceThreadId) : undefined),
-      [workspaceThreadId]
+      () => extraRemarkPlugins(workspaceThreadId, provenanceMarker === true),
+      [workspaceThreadId, provenanceMarker]
     );
     return (
       <Streamdown
@@ -68,7 +87,8 @@ export const Response = memo(
   },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
-    prevProps.workspaceThreadId === nextProps.workspaceThreadId
+    prevProps.workspaceThreadId === nextProps.workspaceThreadId &&
+    prevProps.provenanceMarker === nextProps.provenanceMarker
 );
 
 Response.displayName = 'Response';

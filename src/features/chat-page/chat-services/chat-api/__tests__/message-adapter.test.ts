@@ -631,3 +631,39 @@ describe("compaction notice round trip (Copilot path)", () => {
     expect(loaded.parts[1]).toMatchObject({ type: "text", text: "Hi" });
   });
 });
+
+// ---------------------------------------------------------------------------
+// The answer's model (AI provenance marker decision)
+// ---------------------------------------------------------------------------
+
+describe("assistant model id round trip", () => {
+  it("PROVMSG-1: row.model goes to metadata.model and back to the row", () => {
+    const rows = [
+      baseRow({ role: "user", content: "hi" }),
+      baseRow({ role: "assistant", content: "hello", model: "grok-4.3" }),
+    ];
+    const ui = uiMessagesFromChatMessages(rows);
+    expect((ui[1].metadata as { model?: string }).model).toBe("grok-4.3");
+    const back = chatMessagesFromUIMessages(ui, CTX);
+    expect(back.find((r) => r.role === "assistant")?.model).toBe("grok-4.3");
+  });
+
+  it("PROVMSG-2: an older row without a model gets no model field", () => {
+    const ui = uiMessagesFromChatMessages([baseRow({ role: "assistant", content: "old" })]);
+    expect((ui[0].metadata as Record<string, unknown>).model).toBeUndefined();
+    const back = chatMessagesFromUIMessages(ui, CTX);
+    expect("model" in back[0]).toBe(false);
+  });
+
+  it("PROVMSG-3: the model id does not change the model messages", async () => {
+    const withModel = uiMessagesFromChatMessages([
+      baseRow({ role: "user", content: "q" }),
+      baseRow({ role: "assistant", content: "a", model: "grok-4.3" }),
+    ]);
+    const without = uiMessagesFromChatMessages([
+      baseRow({ role: "user", content: "q" }),
+      baseRow({ role: "assistant", content: "a" }),
+    ]);
+    expect(await convertToModelMessages(withModel)).toEqual(await convertToModelMessages(without));
+  });
+});

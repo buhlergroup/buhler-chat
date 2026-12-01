@@ -60,6 +60,8 @@ import type { WorkspaceSummary } from "./chat-services/workspace-file-model";
 import { WorkspaceUploadChips } from "./workspace-files/workspace-upload-chips";
 import { WorkspaceFilesPanel } from "./workspace-files/workspace-files-panel";
 import { pastedTextFile } from "./chat-input/pasted-text-file";
+import { markText } from "@/features/common/provenance/text-provenance-marker";
+import { shouldMarkAnswer, type TextProvenanceSettings } from "@/features/common/provenance/text-provenance-policy";
 
 interface ChatPageProps {
   messages: Array<ChatMessageModel>;
@@ -86,11 +88,26 @@ interface ChatPageProps {
    * knows the code default.
    */
   defaultModel: ChatModel;
+  /**
+   * The AI provenance marker settings, read on the server
+   * (getTextProvenanceSettings). Absent: no answer gets the marker.
+   */
+  provenance?: TextProvenanceSettings | null;
 }
 
 // ---------------------------------------------------------------------------
 // Message rendering helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * The model that wrote an assistant message: set on the stream's finish
+ * metadata and on the stored row. Undefined for older rows and for an
+ * answer that is still streaming.
+ */
+function getMessageModel(m: UIMessage): string | undefined {
+  const model = (m.metadata as { model?: unknown } | undefined)?.model;
+  return typeof model === "string" && model.length > 0 ? model : undefined;
+}
 
 function getMessageText(m: UIMessage): string {
   return m.parts
@@ -164,11 +181,14 @@ const ChatMessages = memo(function ChatMessages({
   profilePicture,
   compactionMarker,
   workspaceThreadId,
+  provenance,
 }: {
   profilePicture?: string | null;
   compactionMarker?: ThreadCompactionMarker | null;
   /** The thread, when it has a chat workspace (Copilot path): workspace links become downloads. */
   workspaceThreadId?: string | undefined;
+  /** Which answers get the AI provenance marker on screen and on copy. */
+  provenance?: TextProvenanceSettings | null | undefined;
 }) {
   const { messages, status, error } = useChatSession();
   const setInputText = useChatStore((s) => s.setInputText);
@@ -277,6 +297,9 @@ const ChatMessages = memo(function ChatMessages({
             const imageUrls = role === "user" ? getImageUrls(m) : [];
             const toolParts = role === "assistant" ? getToolParts(m) : [];
             const compactionData = role === "assistant" ? getCompactionData(m) : [];
+            // AI provenance marker: on screen and on copy only. The stored
+            // text and the model input stay as they are.
+            const markAnswer = shouldMarkAnswer(provenance, role, getMessageModel(m));
 
             // The persisted marker sits directly after the newest row the
             // summary covers — see compactionMarkerPlacement, which also
@@ -351,6 +374,7 @@ const ChatMessages = memo(function ChatMessages({
                           content={text}
                           streaming={isLastMessage && isStreaming}
                           workspaceThreadId={workspaceThreadId}
+                          provenanceMarker={markAnswer}
                         />
                       )}
                     </MessageContent>
@@ -362,7 +386,7 @@ const ChatMessages = memo(function ChatMessages({
                             aria-label="Copy message"
                             tooltip="Copy"
                             onClick={() => {
-                              navigator.clipboard.writeText(text).then(() => {
+                              navigator.clipboard.writeText(markAnswer ? markText(text) : text).then(() => {
                                 setCopiedMap((prev) => ({ ...prev, [m.id]: true }));
                                 setTimeout(() => setCopiedMap((prev) => ({ ...prev, [m.id]: false })), 1500);
                               });
@@ -674,6 +698,7 @@ const ChatPageInner = (props: ChatPageProps) => {
         profilePicture={profilePicture}
         compactionMarker={props.compactionMarker}
         workspaceThreadId={props.workspace ? chatThreadId : undefined}
+        provenance={props.provenance}
       />
 
       <div className="sticky bottom-3 max-w-4xl mx-auto w-full">

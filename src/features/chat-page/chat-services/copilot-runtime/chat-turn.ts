@@ -37,6 +37,7 @@ import { canUsePersona, resolveSubAgents } from "./subagent-resolver";
 import { turnCostUsd, turnUsageByModel } from "./usage-cost";
 import { compactionPart, type TurnUsage } from "./event-mapper";
 import { RecordAgentInteraction } from "@/features/common/services/agent-stats-service";
+import { stripProvenanceMarkers } from "@/features/common/provenance/text-provenance-marker";
 
 const NOTE_SEPARATOR = String.fromCharCode(10, 10);
 
@@ -108,7 +109,10 @@ export async function runCopilotChatTurn(args: CopilotChatTurnArgs): Promise<Res
     // /workspace/uploads plus a short note in the user message
     // (prompt-spill.ts); Cosmos keeps the full text. Saved before the uploads
     // listing, so the uploads note names the file too.
-    const spilled = await spillLargePrompt(payload.message, {
+    // The model gets the user's text without pasted provenance markers. The
+    // stored row keeps the text as it is.
+    const modelPrompt = stripProvenanceMarkers(payload.message ?? "");
+    const spilled = await spillLargePrompt(modelPrompt, {
       id: ctx.turnId,
       store: (name, data) => storeUpload({ fs }, name, data),
     }).catch((err: unknown) => {
@@ -116,7 +120,7 @@ export async function runCopilotChatTurn(args: CopilotChatTurnArgs): Promise<Res
         threadId,
         error: err instanceof Error ? err.message : String(err),
       });
-      return { prompt: payload.message, savedTo: undefined, bytes: undefined };
+      return { prompt: modelPrompt, savedTo: undefined, bytes: undefined };
     });
     if (spilled.savedTo) {
       logInfo("/api/chat copilot: large message saved as a file", { threadId, bytes: spilled.bytes });
@@ -187,6 +191,7 @@ export async function runCopilotChatTurn(args: CopilotChatTurnArgs): Promise<Res
       subAgents,
       canUsePersona,
       finishMetadata: (usage): ChatMessageMetadata => ({
+        model: modelConfig.id,
         usage: {
           ...computeRequestUsage({
             inputTokens: usage.inputTokens,
@@ -255,7 +260,7 @@ export async function runCopilotChatTurn(args: CopilotChatTurnArgs): Promise<Res
       });
       recordSubAgentInteractions(result.turnUsage, result.subAgentPersonas ?? {});
       if (ctx.history.length === 1) {
-        UpdateChatTitle(threadId, payload.message).catch((err) =>
+        UpdateChatTitle(threadId, stripProvenanceMarkers(payload.message ?? "")).catch((err) =>
           logWarn("/api/chat copilot: UpdateChatTitle failed", {
             threadId,
             error: err instanceof Error ? err.message : String(err),

@@ -1,6 +1,7 @@
 import ReportingChatPage from "@/features/reporting-page/reporting-chat-page";
 import { FindAllChatMessagesForAdmin } from "@/features/reporting-page/reporting-services/reporting-service";
 import { DisplayError } from "@/features/ui/error/display-error";
+import { getTextProvenanceSettings } from "@/features/common/provenance/text-provenance-settings";
 
 interface HomeParams {
   params: Promise<{
@@ -18,6 +19,10 @@ export default async function Home(props: HomeParams) {
   }
 
   return (
-    <ReportingChatPage chatDocuments={[]} messages={chatResponse.response} />
+    <ReportingChatPage
+      chatDocuments={[]}
+      messages={chatResponse.response}
+      provenance={getTextProvenanceSettings()}
+    />
   );
 }

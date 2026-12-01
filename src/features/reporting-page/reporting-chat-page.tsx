@@ -9,10 +9,14 @@ import ChatMessageContainer from "@/features/ui/chat/chat-message-area/chat-mess
 import ChatMessageContentArea from "@/features/ui/chat/chat-message-area/chat-message-content";
 import MessageContent from "../chat-page/message-content";
 import { stripExtensionKeyPrefix } from "../chat-page/tool-display-name";
+import { markText } from "@/features/common/provenance/text-provenance-marker";
+import { shouldMarkAnswer, type TextProvenanceSettings } from "@/features/common/provenance/text-provenance-policy";
 
 interface ReportingChatPageProps {
   messages: Array<ChatMessageModel>;
   chatDocuments: Array<ChatDocumentModel>;
+  /** The AI provenance marker settings. Absent: copy gives the stored text. */
+  provenance?: TextProvenanceSettings | null;
 }
 
 export default function ReportingChatPage(props: ReportingChatPageProps) {
@@ -31,7 +35,12 @@ export default function ReportingChatPage(props: ReportingChatPageProps) {
                 }
                 role={message.role}
                 onCopy={() => {
-                  navigator.clipboard.writeText(message.content);
+                  // An AI answer is copied with the provenance marker.
+                  navigator.clipboard.writeText(
+                    shouldMarkAnswer(props.provenance, message.role, message.model)
+                      ? markText(message.content)
+                      : message.content,
+                  );
                 }}
                 profilePicture={
                   message.role === "assistant" ? "/ai-icon.png" : undefined
