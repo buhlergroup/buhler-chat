@@ -26,16 +26,17 @@ export const DEFAULT_TEXT_PROVENANCE_SETTINGS: TextProvenanceSettings = {
  * True when an answer gets the app marker:
  * - The message is an assistant message.
  * - The feature is on.
+ * - The message is a model answer, not a fixed text of the app.
  * - The model of the message is not in the provider watermark list.
- * A message without a model (an older message, or a stream before its
- * finish) gets the marker.
+ * A message without a model (an older message) gets the marker.
  */
 export function shouldMarkAnswer(
   settings: TextProvenanceSettings | null | undefined,
   role: string,
   modelId: string | undefined,
+  appMessage = false,
 ): boolean {
-  if (!settings?.enabled || role !== "assistant") return false;
+  if (!settings?.enabled || role !== "assistant" || appMessage) return false;
   if (!modelId) return true;
   return !settings.providerWatermarkModels.includes(modelId);
 }

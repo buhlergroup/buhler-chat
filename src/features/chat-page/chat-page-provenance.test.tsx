@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 // The real ChatPage, with what needs a browser session or the network mocked.
-const chat = vi.hoisted(() => ({ messages: [] as unknown[] }));
+const chat = vi.hoisted(() => ({ messages: [] as unknown[], status: "ready" }));
 vi.mock("@ai-sdk/react", () => ({
-  useChat: vi.fn(() => ({ messages: chat.messages, status: "ready", sendMessage: vi.fn(), stop: vi.fn(), error: undefined })),
+  useChat: vi.fn(() => ({ messages: chat.messages, status: chat.status, sendMessage: vi.fn(), stop: vi.fn(), error: undefined })),
 }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: null, status: "unauthenticated" }) }));
 vi.mock("next/navigation", () => ({
@@ -70,7 +70,7 @@ const pageProps = {
   defaultModel: DEFAULT_MODEL,
 };
 
-const ANSWER = "Use this command:\n\n```bash\nnpm ci\n```\n\nThen run `npm test`.";
+const ANSWER = "Install the tool with this command:\n\n```bash\nnpm ci\n```\n\nThen run the tests with `npm test`.";
 
 function assistant(id: string, model?: string) {
   return {
@@ -98,6 +98,7 @@ describe("ChatPage: AI provenance marker on copy", () => {
   afterEach(() => {
     Object.defineProperty(navigator, "clipboard", { value: original, configurable: true });
     chat.messages = [];
+    chat.status = "ready";
   });
 
   async function copied(index: number): Promise<string> {
@@ -112,7 +113,7 @@ describe("ChatPage: AI provenance marker on copy", () => {
     const text = await copied(1);
     expect(text).toBe(markText(ANSWER));
     expect(text).toContain("```bash\nnpm ci\n```");
-    expect(text).toContain(`Then run \`npm test\`.${M}`);
+    expect(text).toContain(`Then run the tests with \`npm test\`. ${M}`);
     expect(stripProvenanceMarkers(text)).toBe(ANSWER);
   });
 
@@ -147,5 +148,40 @@ describe("ChatPage: AI provenance marker on copy", () => {
     }
     // a1 and a3: two prose paragraphs each. a2 and the user message: none.
     expect(container.textContent!.split(M).length - 1).toBe(4);
+  });
+
+  it("PROVPAGE-7: a streaming answer of a provider-watermarked model (model on the start chunk) is not marked", async () => {
+    chat.status = "streaming";
+    chat.messages = [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "How do I install it?" }] },
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Install the tool with this command now", state: "streaming" }], metadata: { model: "gpt-6.2-sol" } },
+    ];
+    const { container } = render(
+      <ChatPage {...pageProps} provenance={{ enabled: true, providerWatermarkModels: ["gpt-6.2-sol"] }} />,
+    );
+    expect(container.textContent).toContain("Install the tool");
+    expect(container.textContent!.split(M).length - 1).toBe(0);
+    expect(await copied(1)).toBe("Install the tool with this command now");
+  });
+
+  it("PROVPAGE-8: a streaming answer of another model is marked on screen and on copy", async () => {
+    chat.status = "streaming";
+    chat.messages = [
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Install the tool with this command now", state: "streaming" }], metadata: { model: "grok-4.3" } },
+    ];
+    const { container } = render(
+      <ChatPage {...pageProps} provenance={{ enabled: true, providerWatermarkModels: ["gpt-6.2-sol"] }} />,
+    );
+    expect(container.textContent!.split(M).length - 1).toBe(1);
+    expect(await copied(0)).toBe(markText("Install the tool with this command now"));
+  });
+
+  it("PROVPAGE-9: an app text (sentinel row) is not marked", async () => {
+    chat.messages = [
+      { id: "s1", role: "assistant", parts: [{ type: "text", text: "The generation completed but the result could not be saved.", state: "done" }], metadata: { appMessage: true } },
+    ];
+    const { container } = render(<ChatPage {...pageProps} provenance={{ enabled: true, providerWatermarkModels: [] }} />);
+    expect(container.textContent!.split(M).length - 1).toBe(0);
+    expect(await copied(0)).toBe("The generation completed but the result could not be saved.");
   });
 });

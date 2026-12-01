@@ -276,6 +276,7 @@ export function uiMessagesFromChatMessages(rows: ChatMessageModel[]): UIMessage[
           }),
           ...(row.stepLayout !== undefined && { stepLayout: row.stepLayout }),
           ...(row.model !== undefined && { model: row.model }),
+          ...(row.appMessage === true && { appMessage: true }),
         },
         parts,
       };
@@ -505,6 +506,7 @@ export function chatMessagesFromUIMessages(
         ...(stepLayout !== undefined && { stepLayout }),
         ...(compaction !== undefined && { compaction }),
         ...(model !== undefined && { model }),
+        ...(meta.appMessage === true && { appMessage: true }),
       });
 
       // Each DynamicToolUIPart → one tool row.

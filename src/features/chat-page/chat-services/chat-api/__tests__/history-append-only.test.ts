@@ -927,6 +927,24 @@ describe("history.append-only.009 — pasted AI provenance markers in the prior 
     expect(rows[0].content).toBe(`Please check: ${MARKED}`);
   });
 
+  it("the history summariser gets the dropped rows without markers", async () => {
+    const rows: unknown[] = [];
+    for (let i = 0; i < 20; i++) {
+      rows.push(makeRow("user", `${"u".repeat(900)} ${MARKED}`), makeRow("assistant", "a".repeat(900)));
+    }
+    process.env.HISTORY_TOKEN_BUDGET = "6000";
+    process.env.HISTORY_PROTECTED_TURNS = "5";
+    mockEnsureThread.mockResolvedValue({ status: "OK", response: measuredThread(10_000) });
+    mockFindHistory.mockResolvedValue({ status: "OK", response: rows });
+    await loadThreadContext(prompt("question"));
+    expect(mockRecordCompaction).toHaveBeenCalledTimes(1);
+    const dropped = (mockRecordCompaction.mock.calls[0][0] as { droppedMessages: Array<{ content: string }> }).droppedMessages;
+    expect(dropped.length).toBeGreaterThan(0);
+    for (const row of dropped) expect(hasProvenanceMarker(row.content)).toBe(false);
+    // The stored rows keep the marker.
+    expect(hasProvenanceMarker((rows[0] as { content: string }).content)).toBe(true);
+  });
+
   it("the prior turns are the same on two turns of the same thread (prompt cache)", async () => {
     const rows = persistedTurn(`look at ${MARKED}`, "Looked.");
     mockEnsureThread.mockResolvedValue({ status: "OK", response: makeThread() });

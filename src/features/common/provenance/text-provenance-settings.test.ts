@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const logWarn = vi.hoisted(() => vi.fn());
+vi.mock("@/features/common/services/logger", () => ({ logWarn, logInfo: vi.fn(), logError: vi.fn(), logDebug: vi.fn() }));
 import { getTextProvenanceSettings } from "./text-provenance-settings";
 import { shouldMarkAnswer } from "./text-provenance-policy";
 
@@ -37,5 +40,18 @@ describe("getTextProvenanceSettings", () => {
     const s = getTextProvenanceSettings({});
     expect(shouldMarkAnswer(s, "user", undefined)).toBe(false);
     expect(shouldMarkAnswer(undefined, "assistant", undefined)).toBe(false);
+  });
+
+  it("PROVSET-7: an unknown TEXT_PROVENANCE_MARKER value keeps the marker on and logs one warning", () => {
+    logWarn.mockClear();
+    expect(getTextProvenanceSettings({ TEXT_PROVENANCE_MARKER: "maybe" }).enabled).toBe(true);
+    expect(getTextProvenanceSettings({ TEXT_PROVENANCE_MARKER: "maybe" }).enabled).toBe(true);
+    expect(logWarn).toHaveBeenCalledTimes(1);
+    expect(getTextProvenanceSettings({ TEXT_PROVENANCE_MARKER: "on" }).enabled).toBe(true);
+    expect(logWarn).toHaveBeenCalledTimes(1);
+  });
+
+  it("PROVSET-8: an app text (sentinel) never gets the marker", () => {
+    expect(shouldMarkAnswer(getTextProvenanceSettings({}), "assistant", undefined, true)).toBe(false);
   });
 });

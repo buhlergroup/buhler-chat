@@ -28,3 +28,18 @@ export function withoutUserProvenanceMarkers(messages: UIMessage[]): UIMessage[]
     };
   });
 }
+
+/**
+ * Removes AI provenance markers from the text of stored user and assistant
+ * rows, for the history trim plan and the history summariser. Tool rows and
+ * rows without a marker stay the same objects. The stored rows do not change.
+ */
+export function withoutProvenanceMarkersInRows<T extends { role: string; content: string }>(rows: T[]): T[] {
+  return rows.map((row) =>
+    (row.role === "user" || row.role === "assistant") &&
+    typeof row.content === "string" &&
+    hasProvenanceMarker(row.content)
+      ? { ...row, content: stripProvenanceMarkers(row.content) }
+      : row,
+  );
+}

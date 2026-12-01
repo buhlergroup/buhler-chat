@@ -815,7 +815,13 @@ export async function persistAssistantFromFinishEvent<TOOLS extends ToolSet>({
   }
   // The model of the answer goes on the row, so the chat page can decide
   // after a reload if the answer gets the AI provenance marker.
-  assistant.metadata = { ...((assistant.metadata as Record<string, unknown> | undefined) ?? {}), model: modelConfig.id };
+  // An empty finish stores a fixed app text (the sentinel), not a model
+  // answer: it gets no AI provenance marker.
+  assistant.metadata = {
+    ...((assistant.metadata as Record<string, unknown> | undefined) ?? {}),
+    model: modelConfig.id,
+    ...(isEmptyFinish ? { appMessage: true } : {}),
+  };
 
   // Ingest every container_file_citation source the model referenced into
   // the chat file store (the same Azure-blob-backed surface images use).
