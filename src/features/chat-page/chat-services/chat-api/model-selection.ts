@@ -9,7 +9,7 @@ import "server-only";
  */
 
 import { userHashedId } from "@/features/auth-page/helpers";
-import { logError, logInfo } from "@/features/common/services/logger";
+import { logError, logInfo, logWarn } from "@/features/common/services/logger";
 import { CheckLimits } from "@/features/common/services/usage-service";
 import { CheckUserBudget } from "@/features/common/services/budget-service";
 import { getDowngradeTargets } from "@/features/common/services/downgrade-config";
@@ -91,7 +91,7 @@ function pickHardCapTarget(opts: {
   // The cheapest hard-cap target (Foundry DeepSeek) is text-only, so routing an
   // image turn there fails the request. Gating to vision-capable models means
   // an image turn downgrades to the cheapest model that can actually see it
-  // (e.g. gpt-5.6-luna, not DeepSeek or Kimi). If none qualify we return undefined and
+  // (e.g. gpt-6-luna, not DeepSeek or Kimi). If none qualify we return undefined and
   // the caller fails safe (no downgrade) rather than break the turn.
   const candidates = opts.requireVision
     ? hardCapSet.filter((id) => MODEL_CONFIGS[id].capabilities?.includes("vision"))
@@ -202,7 +202,7 @@ export async function resolveModelAndLimits(
       if (limitCheck.exceeded && limitCheck.fallbackModel) {
         // The configured fallback (gpt-6-luna) may have no deployment in this
         // environment; then the next deployed entry of FALLBACK_MODEL_CHAIN
-        // serves (gpt-5.6-luna), and with none the turn stays put.
+        // serves, and with none the turn stays put.
         const target = resolveDeployedFallbackModel(
           limitCheck.fallbackModel,
           selectedModel,
@@ -239,10 +239,15 @@ export async function resolveModelAndLimits(
       // (e.g. Kimi): that deployment rejects the request.
       const turnHasImages = (payload.multimodalImages?.length ?? 0) > 0;
       const targetSeesImages = targetConfig?.capabilities?.includes("vision") ?? false;
+      // A "downgrade" that costs more is a misconfiguration, not a saving.
+      const targetCostsMore =
+        !!targetConfig && isPricierThan(targetConfig, modelConfig);
+      if (targetCostsMore && target) warnPricierIntentTarget(target, selectedModel);
       if (
         target &&
         targetConfig?.deploymentName &&
         target !== selectedModel &&
+        !targetCostsMore &&
         (!turnHasImages || targetSeesImages)
       ) {
         fallbackInfo = {
@@ -300,4 +305,25 @@ export async function resolveModelAndLimits(
     selectedModel,
     effectiveReasoningEffort: reasoningEffort,
   };
+}
+
+/** True when `a` costs more per token than `b` (output, or input, price). */
+function isPricierThan(a: ModelConfig, b: ModelConfig): boolean {
+  return (
+    a.pricing.outputPerMillion > b.pricing.outputPerMillion ||
+    a.pricing.inputPerMillion > b.pricing.inputPerMillion
+  );
+}
+
+const warnedPricierIntentTargets = new Set<string>();
+
+/** One warning per (target, model) pair, not one per turn. */
+function warnPricierIntentTarget(target: ChatModel, model: ChatModel): void {
+  const key = `${target}>${model}`;
+  if (warnedPricierIntentTargets.has(key)) return;
+  warnedPricierIntentTargets.add(key);
+  logWarn("Intent downgrade target costs more than the model; not applied", {
+    target,
+    model,
+  });
 }

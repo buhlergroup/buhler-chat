@@ -7,7 +7,7 @@
  *
  * Usage:
  *   const store = createChatStore({ threadId, userName, chatThread });
- *   store.getState().setSelectedModel("gpt-5.5");
+ *   store.getState().setSelectedModel("gpt-6.2-sol");
  *
  * Task 11 will wire consumers; task 12 will delete the Valtio singleton.
  */

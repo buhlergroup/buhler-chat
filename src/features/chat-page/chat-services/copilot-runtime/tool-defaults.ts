@@ -22,7 +22,7 @@
  * runCodeDefault), so the toggles show what the server does. Nothing about
  * the toggles goes into the system message or the user message.
  */
-import { FALLBACK_MODEL_CHAIN, MODEL_CONFIGS } from "../models";
+import { FALLBACK_MODEL_CHAIN, MODEL_CONFIGS, normalizeChatModelId } from "../models";
 import { resolveResponsesModel, RUN_CODE_MODEL_ENV, WEB_SEARCH_MODEL_ENV, type ModelChoice } from "./provider-tools";
 
 type Env = Record<string, string | undefined>;
@@ -52,7 +52,7 @@ interface ModelLookup {
 
 function toolModelDeployed(modelEnv: string, args: ModelLookup): boolean {
   const env = args.env ?? process.env;
-  return !!resolveResponsesModel(args.configs ?? MODEL_CONFIGS, env[modelEnv], args.defaultIds ?? FALLBACK_MODEL_CHAIN);
+  return !!resolveResponsesModel(args.configs ?? MODEL_CONFIGS, normalizeChatModelId(env[modelEnv]), args.defaultIds ?? FALLBACK_MODEL_CHAIN);
 }
 
 /**

@@ -513,8 +513,8 @@ describe("/api/chat route (AI SDK v6)", () => {
       process.env.PROMPT_CACHE_KEY_STRATEGY = "persona";
       mockResolveModelAndLimits.mockResolvedValue({
         ...MODEL_RESULT,
-        modelConfig: { ...MODEL_RESULT.modelConfig, id: "gpt-5.6-terra" },
-        selectedModel: "gpt-5.6-terra",
+        modelConfig: { ...MODEL_RESULT.modelConfig, id: "gpt-6.2-sol" },
+        selectedModel: "gpt-6.2-sol",
       });
       mockLoadThreadContext.mockResolvedValue({
         ...structuredClone(CTX),
@@ -550,8 +550,8 @@ describe("/api/chat route (AI SDK v6)", () => {
       process.env.PROMPT_CACHE_KEY_STRATEGY = "persona";
       mockResolveModelAndLimits.mockResolvedValue({
         ...MODEL_RESULT,
-        modelConfig: { ...MODEL_RESULT.modelConfig, id: "gpt-5.6-terra" },
-        selectedModel: "gpt-5.6-terra",
+        modelConfig: { ...MODEL_RESULT.modelConfig, id: "gpt-6.2-sol" },
+        selectedModel: "gpt-6.2-sol",
       });
       // CTX.user.id is an email-shaped value in production; it must not reach
       // the provider, since prompt_cache_key travels in the request body.
@@ -574,11 +574,11 @@ describe("/api/chat route (AI SDK v6)", () => {
       }
     });
 
-    it("keeps the thread id for a non-5.6 model even under the persona strategy (negative)", async () => {
+    it("keeps the thread id for a model outside the persona cache-key families even under the persona strategy (negative)", async () => {
       const saved = process.env.PROMPT_CACHE_KEY_STRATEGY;
       process.env.PROMPT_CACHE_KEY_STRATEGY = "persona";
       try {
-        // MODEL_RESULT runs gpt-4o, which is not in the 5.6 family.
+        // MODEL_RESULT runs gpt-4o, a retired id with no config and no family.
         await POST(makeRequest({ message: "hello", id: "t1" }));
         expect(mockResolveProvider).toHaveBeenCalledWith(
           expect.objectContaining({ promptCacheKey: "t1" }),
@@ -597,7 +597,7 @@ describe("/api/chat route (AI SDK v6)", () => {
       expect(typeof options.instructions).toBe("string");
     });
 
-    it("marks an explicit breakpoint on the developer message when the flag is on and the model is 5.6", async () => {
+    it("marks an explicit breakpoint on the developer message when the flag is on and the model is GPT-6.2", async () => {
       const { streamText } = await import("ai");
       const saved = process.env.PROMPT_CACHE_PERSONA_BREAKPOINT;
       process.env.PROMPT_CACHE_PERSONA_BREAKPOINT = "true";
@@ -605,10 +605,10 @@ describe("/api/chat route (AI SDK v6)", () => {
         ...MODEL_RESULT,
         modelConfig: {
           ...MODEL_RESULT.modelConfig,
-          id: "gpt-5.6-terra",
+          id: "gpt-6.2-sol",
           promptCacheOptionsSupported: true,
         },
-        selectedModel: "gpt-5.6-terra",
+        selectedModel: "gpt-6.2-sol",
       });
       try {
         await POST(makeRequest({ message: "hello", id: "t1" }));
@@ -642,11 +642,11 @@ describe("/api/chat route (AI SDK v6)", () => {
           ...MODEL_RESULT,
           modelConfig: {
             ...MODEL_RESULT.modelConfig,
-            id: "claude-sonnet-5",
+            id: "claude-sonnet-5-5",
             provider: "anthropic",
             supportsResponsesAPI: false,
           },
-          selectedModel: "claude-sonnet-5",
+          selectedModel: "claude-sonnet-5-5",
         });
         try {
           await POST(makeRequest({ message: "hello", id: "t1" }));
@@ -675,7 +675,7 @@ describe("/api/chat route (AI SDK v6)", () => {
       },
     );
 
-    it("does not mark a breakpoint on a pre-5.6 model even with the flag on (negative)", async () => {
+    it("does not mark a breakpoint on a model without prompt_cache_options even with the flag on (negative)", async () => {
       const { streamText } = await import("ai");
       const saved = process.env.PROMPT_CACHE_PERSONA_BREAKPOINT;
       process.env.PROMPT_CACHE_PERSONA_BREAKPOINT = "true";
@@ -701,7 +701,7 @@ describe("/api/chat route (AI SDK v6)", () => {
       trimmedTurns: 12,
       measuredPromptTokens: 284_000,
       summaryOutcome: "ok",
-      summaryModel: "gpt-5.6-terra",
+      summaryModel: "gpt-6.2-sol",
       durationMs: 4210,
       summaryText: "FACTS: the user prefers metric units.",
       coversThroughMessageId: "m42",
@@ -749,7 +749,7 @@ describe("/api/chat route (AI SDK v6)", () => {
         status: "done",
         trimmedTurns: 12,
         summaryOutcome: "ok",
-        summaryModel: "gpt-5.6-terra",
+        summaryModel: "gpt-6.2-sol",
         durationMs: 4210,
         summaryText: "FACTS: the user prefers metric units.",
       });
@@ -927,14 +927,14 @@ describe("/api/chat route (AI SDK v6)", () => {
     // payload/thread model. The provider seam must receive the downgraded id.
     mockResolveModelAndLimits.mockResolvedValue({
       ...MODEL_RESULT,
-      modelConfig: { id: "gpt-5.4-mini", supportsReasoning: false, supportsResponsesAPI: true, pricing: undefined },
-      selectedModel: "gpt-5.4-mini",
-      fallbackInfo: { fellBack: true, reason: "cap", originalModel: "gpt-4o", fallbackModel: "gpt-5.4-mini" },
+      modelConfig: { id: "gpt-6-luna", supportsReasoning: false, supportsResponsesAPI: true, pricing: undefined },
+      selectedModel: "gpt-6-luna",
+      fallbackInfo: { fellBack: true, reason: "cap", originalModel: "gpt-4o", fallbackModel: "gpt-6-luna" },
     });
     const req = makeRequest({ message: "hello", id: "t1", selectedModel: "gpt-4o" });
     await POST(req);
     expect(mockResolveProvider).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: "gpt-5.4-mini" }),
+      expect.objectContaining({ modelId: "gpt-6-luna" }),
     );
   });
 
@@ -957,6 +957,32 @@ describe("/api/chat route (AI SDK v6)", () => {
         toggles: { codeInterpreter: false, imageGeneration: false, webSearch: false },
       }),
     );
+  });
+
+  it("refuses a model the Copilot runtime cannot serve instead of switching engine (api.unit.chat-route.copilot-refuse)", async () => {
+    const { streamText } = await import("ai");
+    const saved = { runtime: process.env.AGENT_RUNTIME, base: process.env.FOUNDRY_OPENAI_BASE_URL, key: process.env.FOUNDRY_API_KEY };
+    process.env.AGENT_RUNTIME = "copilot";
+    // No Foundry endpoint here, so the Copilot path has no provider for it.
+    delete process.env.FOUNDRY_OPENAI_BASE_URL;
+    delete process.env.FOUNDRY_API_KEY;
+    try {
+      mockResolveModelAndLimits.mockResolvedValue({
+        ...MODEL_RESULT,
+        modelConfig: { id: "DeepSeek-V4-Pro", name: "DeepSeek V4 Pro", provider: "foundry", deploymentName: "d", supportsReasoning: false, supportsResponsesAPI: false, pricing: undefined },
+        selectedModel: "DeepSeek-V4-Pro",
+      });
+      const res = await POST(makeRequest({ message: "hello", id: "t1" }));
+      expect(res.status).toBe(422);
+      expect(await res.text()).toContain("DeepSeek V4 Pro is not available");
+      expect(streamText).not.toHaveBeenCalled();
+      expect(mockPersistAssistant).not.toHaveBeenCalled();
+    } finally {
+      for (const [k, v] of [["AGENT_RUNTIME", saved.runtime], ["FOUNDRY_OPENAI_BASE_URL", saved.base], ["FOUNDRY_API_KEY", saved.key]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 
   it("returns validation error before calling streamText when image is oversized", async () => {

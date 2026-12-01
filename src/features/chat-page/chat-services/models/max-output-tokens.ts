@@ -38,7 +38,7 @@ export type MaxOutputTokensOverrides = Partial<Record<ChatModel, number>>;
 
 /**
  * Parse MAX_OUTPUT_TOKENS_OVERRIDES. Shape: a JSON object of model id →
- * token count, e.g. {"gpt-5.6-terra":48000}. Anything unparseable yields an
+ * token count, e.g. {"gpt-6.2-sol":48000}. Anything unparseable yields an
  * empty map; individual bad entries are skipped. Never throws.
  *
  * A value has to be a positive integer. Zero, a negative, a fraction, a

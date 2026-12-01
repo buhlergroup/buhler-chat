@@ -33,7 +33,7 @@ const baseThread = (): ChatThreadModel => ({
   personaMessageTitle: "",
   extension: [],
   type: "CHAT_THREAD",
-  selectedModel: "gpt-5.4",
+  selectedModel: "claude-opus-5-5",
 });
 
 describe("createChatStore — isolation", () => {
@@ -44,18 +44,18 @@ describe("createChatStore — isolation", () => {
     expect(storeA).not.toBe(storeB);
     expect(storeA.getState()).not.toBe(storeB.getState());
     // Both start with the same model from the thread fixture
-    expect(storeA.getState().selectedModel).toBe("gpt-5.4");
-    expect(storeB.getState().selectedModel).toBe("gpt-5.4");
+    expect(storeA.getState().selectedModel).toBe("claude-opus-5-5");
+    expect(storeB.getState().selectedModel).toBe("claude-opus-5-5");
   });
 
   it("mutating store A does not affect store B", () => {
     const storeA = createChatStore({ threadId: "A" });
     const storeB = createChatStore({ threadId: "B" });
 
-    storeA.getState().setSelectedModel("gpt-5.4");
-    expect(storeA.getState().selectedModel).toBe("gpt-5.4");
+    storeA.getState().setSelectedModel("claude-opus-5-5");
+    expect(storeA.getState().selectedModel).toBe("claude-opus-5-5");
     // B should remain on the default model (unaffected)
-    expect(storeB.getState().selectedModel).not.toBe("gpt-5.4");
+    expect(storeB.getState().selectedModel).not.toBe("claude-opus-5-5");
   });
 
   it("setSelectedModel notifies subscribers on target store only", () => {
@@ -67,12 +67,12 @@ describe("createChatStore — isolation", () => {
     storeA.subscribe(listenerA);
     storeB.subscribe(listenerB);
 
-    storeA.getState().setSelectedModel("gpt-5.4");
+    storeA.getState().setSelectedModel("claude-opus-5-5");
 
     expect(listenerA).toHaveBeenCalledOnce();
     expect(listenerB).not.toHaveBeenCalled();
-    expect(storeA.getState().selectedModel).toBe("gpt-5.4");
-    expect(storeB.getState().selectedModel).not.toBe("gpt-5.4");
+    expect(storeA.getState().selectedModel).toBe("claude-opus-5-5");
+    expect(storeB.getState().selectedModel).not.toBe("claude-opus-5-5");
   });
 
   // Tool-call-history restoration was deleted with the dead Zustand subsystem

@@ -26,8 +26,8 @@ beforeEach(() => {
 describe("chat-page.unit.max-output.001 — parseMaxOutputTokensOverrides", () => {
   it("reads a well-formed map", () => {
     expect(
-      parseMaxOutputTokensOverrides('{"gpt-5.6-terra":48000,"gpt-5.5":20000}'),
-    ).toEqual({ "gpt-5.6-terra": 48000, "gpt-5.5": 20000 });
+      parseMaxOutputTokensOverrides('{"gpt-6.2-sol":48000,"claude-opus-5-5":20000}'),
+    ).toEqual({ "gpt-6.2-sol": 48000, "claude-opus-5-5": 20000 });
     expect(mockLogWarn).not.toHaveBeenCalled();
   });
 
@@ -62,12 +62,12 @@ describe("chat-page.unit.max-output.001 — parseMaxOutputTokensOverrides", () =
     // 0 is not "no limit" — it is a request that may emit nothing. A fraction
     // is a 400 from the provider. A numeric string is a config typo.
     for (const raw of [
-      '{"gpt-5.5":0}',
-      '{"gpt-5.5":-1000}',
-      '{"gpt-5.5":1000.5}',
-      '{"gpt-5.5":"20000"}',
-      '{"gpt-5.5":null}',
-      '{"gpt-5.5":true}',
+      '{"claude-opus-5-5":0}',
+      '{"claude-opus-5-5":-1000}',
+      '{"claude-opus-5-5":1000.5}',
+      '{"claude-opus-5-5":"20000"}',
+      '{"claude-opus-5-5":null}',
+      '{"claude-opus-5-5":true}',
     ]) {
       mockLogWarn.mockClear();
       expect(parseMaxOutputTokensOverrides(raw), raw).toEqual({});
@@ -77,8 +77,8 @@ describe("chat-page.unit.max-output.001 — parseMaxOutputTokensOverrides", () =
 
   it("keeps the good entries when one is bad", () => {
     expect(
-      parseMaxOutputTokensOverrides('{"gpt-5.5":20000,"gpt-9000":1,"gpt-5.4":-5}'),
-    ).toEqual({ "gpt-5.5": 20000 });
+      parseMaxOutputTokensOverrides('{"claude-opus-5-5":20000,"gpt-9000":1,"gpt-6-luna":-5}'),
+    ).toEqual({ "claude-opus-5-5": 20000 });
   });
 });
 
@@ -92,19 +92,19 @@ describe("chat-page.unit.max-output.002 — the env parse is memoised", () => {
   });
 
   it("re-parses when the value changes", () => {
-    expect(getMaxOutputTokensOverrides('{"gpt-5.5":20000}')).toEqual({
-      "gpt-5.5": 20000,
+    expect(getMaxOutputTokensOverrides('{"claude-opus-5-5":20000}')).toEqual({
+      "claude-opus-5-5": 20000,
     });
-    expect(getMaxOutputTokensOverrides('{"gpt-5.5":30000}')).toEqual({
-      "gpt-5.5": 30000,
+    expect(getMaxOutputTokensOverrides('{"claude-opus-5-5":30000}')).toEqual({
+      "claude-opus-5-5": 30000,
     });
   });
 
   it("does not confuse an unset cache with an undefined value", () => {
     // The cache sentinel is a Symbol, so it can never equal a real raw value.
     expect(getMaxOutputTokensOverrides(undefined)).toEqual({});
-    expect(getMaxOutputTokensOverrides('{"gpt-5.5":20000}')).toEqual({
-      "gpt-5.5": 20000,
+    expect(getMaxOutputTokensOverrides('{"claude-opus-5-5":20000}')).toEqual({
+      "claude-opus-5-5": 20000,
     });
     expect(getMaxOutputTokensOverrides(undefined)).toEqual({});
   });
@@ -114,9 +114,9 @@ describe("chat-page.unit.max-output.003 — resolveMaxOutputTokens", () => {
   it("prefers the env override over the value the caller resolved", () => {
     expect(
       resolveMaxOutputTokens({
-        modelId: "gpt-5.6-terra",
-        modelValue: MODEL_CONFIGS["gpt-5.6-terra"].maxOutputTokens,
-        overrides: { "gpt-5.6-terra": 48000 },
+        modelId: "gpt-6.2-sol",
+        modelValue: MODEL_CONFIGS["gpt-6.2-sol"].maxOutputTokens,
+        overrides: { "gpt-6.2-sol": 48000 },
       }),
     ).toBe(48000);
   });
@@ -124,8 +124,8 @@ describe("chat-page.unit.max-output.003 — resolveMaxOutputTokens", () => {
   it("falls back to the value the caller resolved", () => {
     expect(
       resolveMaxOutputTokens({
-        modelId: "gpt-5.6-terra",
-        modelValue: MODEL_CONFIGS["gpt-5.6-terra"].maxOutputTokens,
+        modelId: "gpt-6.2-sol",
+        modelValue: MODEL_CONFIGS["gpt-6.2-sol"].maxOutputTokens,
         overrides: {},
       }),
     ).toBe(32000);
@@ -137,7 +137,7 @@ describe("chat-page.unit.max-output.003 — resolveMaxOutputTokens", () => {
     // the shape that produced the document-hint defect on this branch.
     expect(
       resolveMaxOutputTokens({
-        modelId: "gpt-5.6-terra",
+        modelId: "gpt-6.2-sol",
         modelValue: 12345,
         overrides: {},
       }),
@@ -148,16 +148,16 @@ describe("chat-page.unit.max-output.003 — resolveMaxOutputTokens", () => {
     // undefined means "send no ceiling", so the provider default applies —
     // an unconfigured model must not inherit someone else's number.
     expect(
-      resolveMaxOutputTokens({ modelId: "gpt-5.6-terra", overrides: {} }),
+      resolveMaxOutputTokens({ modelId: "gpt-6.2-sol", overrides: {} }),
     ).toBeUndefined();
   });
 
   it("does not leak one model's override to another (negative)", () => {
     expect(
       resolveMaxOutputTokens({
-        modelId: "gpt-5.6-sol",
+        modelId: "gpt-6-luna",
         modelValue: 32000,
-        overrides: { "gpt-5.6-terra": 48000 },
+        overrides: { "gpt-6.2-sol": 48000 },
       }),
     ).toBe(32000);
   });
@@ -167,14 +167,7 @@ describe("chat-page.unit.max-output.004 — the shipped ceilings", () => {
   it("gives the reasoning-heavy families room for thinking AND an answer", () => {
     // Reasoning counts against this budget, so 16000 was measurably tight at
     // high effort: the thinking consumed it and the answer was cut off.
-    for (const id of [
-      "gpt-6-sol",
-      "gpt-6-luna",
-      "gpt-5.6-sol",
-      "gpt-5.6-terra",
-      "gpt-5.6-luna",
-      "gpt-5.5",
-    ] as const) {
+    for (const id of ["gpt-6.2-sol", "gpt-6-luna"] as const) {
       expect(MODEL_CONFIGS[id].maxOutputTokens, id).toBe(32000);
     }
   });
@@ -183,9 +176,8 @@ describe("chat-page.unit.max-output.004 — the shipped ceilings", () => {
     // Claude's thinking is adaptive, so the cap is the bill guardrail rather
     // than the thinking budget; the small models are picked for speed.
     expect(MODEL_CONFIGS["claude-opus-5-5"].maxOutputTokens).toBe(16000);
-    expect(MODEL_CONFIGS["claude-opus-4-8"].maxOutputTokens).toBe(16000);
-    expect(MODEL_CONFIGS["claude-sonnet-5"].maxOutputTokens).toBe(16000);
-    expect(MODEL_CONFIGS["gpt-5.4-mini"].maxOutputTokens).toBe(8000);
+    expect(MODEL_CONFIGS["claude-sonnet-5-5"].maxOutputTokens).toBe(16000);
+    expect(MODEL_CONFIGS["Kimi-K3.1-Pro"].maxOutputTokens).toBe(8000);
     expect(MODEL_CONFIGS["DeepSeek-V4-Pro"].maxOutputTokens).toBe(8000);
   });
 

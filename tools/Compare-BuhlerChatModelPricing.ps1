@@ -59,7 +59,7 @@
 
 .PARAMETER IncludeAnthropic
     When set, also checks Anthropic's published pricing for Claude models
-    (claude-opus-5-5, claude-opus-4-8, claude-sonnet-5) against the code.
+    (claude-opus-5-5, claude-sonnet-5-5) against the code.
     Requires no API key — uses Anthropic's published list prices.
 
 .PARAMETER SkipExchangeRate
@@ -417,21 +417,13 @@ function Get-MeterModelStem {
 # rather than the full model IDs like 'gpt-5.6-sol' or 'gpt-6-luna'.
 # A meter counts only when its stem equals one of these terms exactly, so
 # '5.4' does not match '5.4 mini' or '5.4 pro', and 'K2.6' does not match 'K2.5'.
-# Kimi K2.6 is sold by Azure under the product 'Azure Kimi' as 'K2.6 Thinking'
-# (input/output) and 'K2.6' (cached); the Fireworks 'FW Kimi K2.6' meters are
-# DataZone only.
+# Kimi K3.1 Pro is sold by Azure under the product 'Azure Kimi' as
+# 'Kimi 3.1 Pro' (input/output) and 'Kimi 3.1' (cached).
 $modelSearchTerms = @{
     'gpt-6.2-sol'     = @('6.2 sol')   # no Azure retail meters yet (2026-11-17)
-    'gpt-6-sol'       = @('6 sol')
     'gpt-6-luna'      = @('6 luna')
-    'gpt-5.6-sol'     = @('5.6 sol')
-    'gpt-5.6-terra'   = @('5.6 terra')
-    'gpt-5.6-luna'    = @('5.6 luna')
-    'gpt-5.5'         = @('5.5')
-    'gpt-5.4'         = @('5.4')
-    'gpt-5.4-mini'    = @('5.4 mini')
     'DeepSeek-V4-Pro' = @('DeepSeek-V4-Pro', 'FW DeepSeek-V4-Pro')
-    'Kimi-K2.6'       = @('K2.6 Thinking', 'K2.6')
+    'Kimi-K3.1-Pro'   = @('Kimi 3.1 Pro', 'Kimi 3.1')
     'grok-4.3'        = @('Grok 4.3', 'Grok-4.3')
 }
 
@@ -599,12 +591,11 @@ foreach ($model in $azureModels) {
 if ($IncludeAnthropic) {
     Write-Host "`n── Step 3: Checking Anthropic published pricing ──────────────" -ForegroundColor White
 
-    # Anthropic published list prices as of 2026-09-28
+    # Anthropic published list prices as of 2026-12-01
     # Source: https://platform.claude.com/docs/en/about-claude/pricing
     $anthropicPublished = @{
-        'claude-opus-5-5' = @{ In = 4.0; Out = 20.0; Cac = 0.2; Wrt = 5.0 }
-        'claude-opus-4-8' = @{ In = 5.0; Out = 25.0; Cac = 0.5; Wrt = 6.25 }
-        'claude-sonnet-5' = @{ In = 3.0; Out = 15.0; Cac = 0.3; Wrt = 3.75 }
+        'claude-opus-5-5'   = @{ In = 4.0; Out = 20.0; Cac = 0.2; Wrt = 5.0 }
+        'claude-sonnet-5-5' = @{ In = 2.0; Out = 10.0; Cac = 0.1; Wrt = 2.5 }
     }
 
     foreach ($model in $modelEntries | Where-Object { $_.Provider -eq 'anthropic' }) {

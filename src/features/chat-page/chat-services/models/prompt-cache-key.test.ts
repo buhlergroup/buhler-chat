@@ -108,7 +108,7 @@ describe("resolvePromptCacheKey", () => {
     expect(
       resolvePromptCacheKey({
         ...base,
-        modelId: "gpt-5.6-terra",
+        modelId: "gpt-6.2-sol",
         strategy: "thread",
       }),
     ).toBe("thread-42");
@@ -117,7 +117,7 @@ describe("resolvePromptCacheKey", () => {
   it("builds persona:<id>:<toolsetSignature>:<shard> under the persona strategy", () => {
     const key = resolvePromptCacheKey({
       ...base,
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-7",
       strategy: "persona",
     });
@@ -127,8 +127,8 @@ describe("resolvePromptCacheKey", () => {
     );
   });
 
-  it.each(["gpt-6-sol", "gpt-6-luna"] as const)(
-    "gives GPT-6 (%s) the persona key, like GPT-5.6",
+  it.each(["gpt-6.2-sol", "gpt-6-luna"] as const)(
+    "gives GPT-6.2 and GPT-6 (%s) the persona key",
     (modelId) => {
       const key = resolvePromptCacheKey({
         ...base,
@@ -145,7 +145,7 @@ describe("resolvePromptCacheKey", () => {
   it("uses 'default' in place of a missing persona id", () => {
     const key = resolvePromptCacheKey({
       ...base,
-      modelId: "gpt-5.6-sol",
+      modelId: "gpt-6.2-sol",
       strategy: "persona",
     });
     expect(key.startsWith("persona:default:")).toBe(true);
@@ -155,14 +155,14 @@ describe("resolvePromptCacheKey", () => {
     const one = resolvePromptCacheKey({
       ...base,
       threadId: "thread-1",
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-7",
       strategy: "persona",
     });
     const two = resolvePromptCacheKey({
       ...base,
       threadId: "thread-2",
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-7",
       strategy: "persona",
     });
@@ -172,20 +172,20 @@ describe("resolvePromptCacheKey", () => {
   it("separates different agents and different toolsets", () => {
     const agentOne = resolvePromptCacheKey({
       ...base,
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-1",
       strategy: "persona",
     });
     const agentTwo = resolvePromptCacheKey({
       ...base,
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-2",
       strategy: "persona",
     });
     const otherTools = resolvePromptCacheKey({
       ...base,
       toolNames: ["search_documents"],
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-1",
       strategy: "persona",
     });
@@ -196,14 +196,14 @@ describe("resolvePromptCacheKey", () => {
   it("puts different users on (potentially) different shards but each one stably", () => {
     const forA = resolvePromptCacheKey({
       ...base,
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-7",
       strategy: "persona",
     });
     const forB = resolvePromptCacheKey({
       ...base,
       userKey: USER_B,
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       personaId: "agent-7",
       strategy: "persona",
     });
@@ -211,11 +211,11 @@ describe("resolvePromptCacheKey", () => {
     expect(forB.endsWith(`:${shardForUser(USER_B, 4)}`)).toBe(true);
   });
 
-  it("keeps the thread id for gpt-5.5 even under the persona strategy (negative)", () => {
+  it("keeps the thread id for a Claude model even under the persona strategy (negative)", () => {
     expect(
       resolvePromptCacheKey({
         ...base,
-        modelId: "gpt-5.5",
+        modelId: "claude-sonnet-5-5",
         personaId: "agent-7",
         strategy: "persona",
       }),
@@ -224,11 +224,11 @@ describe("resolvePromptCacheKey", () => {
 
   it("keeps the thread id for families outside PERSONA_CACHE_KEY_FAMILIES (negative)", () => {
     for (const modelId of [
-      "gpt-5.4",
-      "gpt-5.4-mini",
-      "claude-sonnet-5",
+      "DeepSeek-V4-Pro",
+      "grok-4.3",
+      "claude-sonnet-5-5",
       "claude-opus-5-5",
-      "Kimi-K2.6",
+      "Kimi-K3.1-Pro",
     ] as const) {
       expect(
         resolvePromptCacheKey({
@@ -280,7 +280,7 @@ describe("boundPromptCacheKey", () => {
 
   it("never has to touch the keys the other producers build", () => {
     const persona = resolvePromptCacheKey({
-      modelId: "gpt-5.6-terra",
+      modelId: "gpt-6.2-sol",
       threadId: ID_A,
       personaId: ID_B,
       toolNames: ["search_documents", "code_interpreter"],

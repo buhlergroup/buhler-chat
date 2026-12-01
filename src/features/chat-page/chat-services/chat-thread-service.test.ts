@@ -445,13 +445,25 @@ describe("chat-page.unit.thread-service.016 — UpdateChatThreadSelectedModel", 
   it("upserts with selectedModel", async () => {
     historyContainer.item.mockImplementation(() => ({
       read: vi.fn(async () => ({
-        resource: makeThread({ selectedModel: "gpt-5.4-mini" }),
+        resource: makeThread({ selectedModel: "gpt-6-luna" }),
+      })),
+    }));
+    const result = await UpdateChatThreadSelectedModel("t1", "claude-sonnet-5-5");
+    expect(result.status).toBe("OK");
+    const doc = historyContainer.items.upsert.mock.calls[0][0];
+    expect(doc.selectedModel).toBe("claude-sonnet-5-5");
+  });
+
+  it("stores the replacement when a tab loaded before the retirement sends a retired id", async () => {
+    historyContainer.item.mockImplementation(() => ({
+      read: vi.fn(async () => ({
+        resource: makeThread({ selectedModel: "gpt-6-luna" }),
       })),
     }));
     const result = await UpdateChatThreadSelectedModel("t1", "gpt-5.5");
     expect(result.status).toBe("OK");
     const doc = historyContainer.items.upsert.mock.calls[0][0];
-    expect(doc.selectedModel).toBe("gpt-5.5");
+    expect(doc.selectedModel).toBe("gpt-6.2-sol");
   });
 });
 

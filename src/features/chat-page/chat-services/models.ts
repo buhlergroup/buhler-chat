@@ -11,26 +11,20 @@ export const MESSAGE_ATTRIBUTE = "CHAT_MESSAGE";
 export const CHAT_CITATION_ATTRIBUTE = "CHAT_CITATION";
 
 export type ChatModel =
+  // Azure OpenAI (Responses API). Every older OpenAI chat model is retired
+  // and mapped to one of these two (LEGACY_MODEL_ALIASES).
   | "gpt-6.2-sol"
-  | "gpt-6-sol"
   | "gpt-6-luna"
-  | "gpt-5.6-sol"
-  | "gpt-5.6-terra"
-  | "gpt-5.6-luna"
-  | "gpt-5.5"
-  | "gpt-5.4"
-  | "gpt-5.4-mini"
   // Foundry-hosted (OpenAI-compatible) models. Served via the "foundry"
-  // provider seam, not Azure Responses. DeepSeek/Kimi double as downgrade
-  // targets; Grok is a selectable option.
+  // provider seam, not Azure Responses. DeepSeek doubles as a downgrade
+  // target; Kimi and Grok are selectable options.
   | "DeepSeek-V4-Pro"
-  | "Kimi-K2.6"
+  | "Kimi-K3.1-Pro"
   | "grok-4.3"
   // Anthropic Claude models served via the Azure /anthropic surface
   // (Messages API) through the "anthropic" provider seam.
   | "claude-opus-5-5"
-  | "claude-opus-4-8"
-  | "claude-sonnet-5";
+  | "claude-sonnet-5-5";
 
 export interface ModelPricing {
   inputPerMillion: number;
@@ -39,9 +33,9 @@ export interface ModelPricing {
   /** UTC timestamp when these published price values were last verified. */
   priceLastCheckedUtc?: string;
   /**
-   * Price per 1M tokens WRITTEN into the prompt cache. GPT-6, GPT-5.6 and
-   * Anthropic all bill a cache write at 1.25x the uncached input rate; the earlier GPT
-   * generations and the Foundry models don't bill writes separately. Absence
+   * Price per 1M tokens WRITTEN into the prompt cache. GPT-6.2, GPT-6 and
+   * Anthropic all bill a cache write at 1.25x the uncached input rate; the
+   * Foundry models don't bill writes separately. Absence
    * therefore means "no write surcharge" and the write tokens are billed at
    * `inputPerMillion` like any other input (see computeTokenCostUsd).
    *
@@ -55,8 +49,9 @@ export interface ModelPricing {
 /**
  * Model generation ("family"). Gates provider features that are generation-
  * specific rather than per-model:
- *   - GPT-6 and GPT-5.6 accept the Responses-API `prompt_cache_options` block
- *     and bill cache writes; earlier generations reject it with HTTP 400.
+ *   - GPT-6.2 and GPT-6 accept the Responses-API `prompt_cache_options`
+ *     block and bill cache writes; older generations rejected it with
+ *     HTTP 400.
  *   - the persona prompt-cache-key strategy only applies to the generations
  *     in PERSONA_CACHE_KEY_FAMILIES, whose implicit cache matches partial
  *     prefixes.
@@ -72,18 +67,14 @@ export interface ModelPricing {
 export type ModelFamily =
   | "gpt-6.2"
   | "gpt-6"
-  | "gpt-5.6"
-  | "gpt-5.5"
-  | "gpt-5.4"
   | "foundry"
   | "claude";
 
 /**
  * Generations whose implicit prompt cache is shared by every request that
  * sends the same `prompt_cache_key`, so the persona cache-key strategy
- * (prompt-cache-key.ts) pays off for them. GPT-6 behaves like GPT-5.6 here:
- * measured on the dev deployments 2026-09-23, two requests with one key, the
- * same 5,200-token instructions and DIFFERENT user input: the second read
+ * (prompt-cache-key.ts) pays off for them. Measured on the dev deployments
+ * 2026-09-23, two requests with one key, the same 5,200-token instructions and DIFFERENT user input: the second read
  * 5,203 tokens from cache and wrote only the 23-token new tail, on both
  * gpt-6-sol and gpt-6-luna. GPT-6.2 uses the same implicit prompt cache
  * (implicit mode, 1.25x writes, 0.1x-or-less reads) and is included with it.
@@ -91,7 +82,6 @@ export type ModelFamily =
 export const PERSONA_CACHE_KEY_FAMILIES: ReadonlySet<ModelFamily> = new Set<ModelFamily>([
   "gpt-6.2",
   "gpt-6",
-  "gpt-5.6",
 ]);
 
 /**
@@ -137,17 +127,19 @@ export interface ModelConfig {
   family?: ModelFamily;
   /**
    * True when the model accepts the Responses-API `prompt_cache_options`
-   * block (`{ mode, ttl }`). GPT-6 and GPT-5.6 do. gpt-5.5 and older answer
-   * HTTP 400 "prompt_cache_options is not supported on this model", so this
-   * capability is gated per model instead of being sent unconditionally.
+   * block (`{ mode, ttl }`). GPT-6.2 and GPT-6 do. Older generations
+   * answered HTTP 400 "prompt_cache_options is not supported on this model",
+   * so this capability is gated per model instead of being sent
+   * unconditionally.
    */
   promptCacheOptionsSupported?: boolean;
   deploymentName?: string;
   defaultReasoningEffort?: ReasoningEffort;
   /**
    * Effort levels this model's provider accepts. Only needed where they
-   * differ from DEFAULT_REASONING_EFFORT_LEVELS: GPT-5.6 adds "xhigh"/"max",
-   * both 5.6 and 5.5 add "none", and NEITHER accepts "minimal". Used to
+   * differ from DEFAULT_REASONING_EFFORT_LEVELS: GPT-6 adds "none",
+   * "xhigh" and "max", GPT-6.2 adds "xhigh" and "max", the Claude 5.5 models
+   * add "xhigh" and "max", and none of them accepts "minimal". Used to
    * validate the REASONING_EFFORT_OVERRIDES env map — sending a level a model
    * rejects is an HTTP 400 on every turn.
    *
@@ -157,12 +149,9 @@ export interface ModelConfig {
    * `resolveReasoningEffort` maps a stored or hand-sent one down to "low"
    * before the request is built. Verified on the dev deployments:
    *
-   *   gpt-5.5      400 Unsupported value: 'minimal' is not supported with the
-   *                'gpt-5.5-2026-04-24' model. Supported values are: 'none',
-   *                'low', 'medium', 'high', and 'xhigh'.
-   *   gpt-5.6-*    same, with 'max' additionally supported.
-   *   gpt-6-*      same as gpt-5.6 ('gpt-6-sol-2026-09-22' and
-   *                'gpt-6-luna-2026-09-22'; measured 2026-09-23).
+   *   gpt-6-luna   400 for 'minimal'; takes 'none', 'low', 'medium',
+   *                'high', 'xhigh' and 'max' ('gpt-6-luna-2026-09-22';
+   *                measured 2026-09-23).
    *   gpt-6.2-sol  400 Unsupported value: 'none' is not supported with the
    *                'gpt-6.2-sol-2026-11-17' model. Supported values are: 'low',
    *                'medium', 'high', 'xhigh', and 'max'. ('minimal' gives the
@@ -188,12 +177,12 @@ export interface ModelConfig {
    * letting that pass as a complete answer.
    *
    * The numbers, and why they differ:
-   *   32000  GPT-6.2, GPT-6, the 5.6 family and 5.5 — reasoning-heavy, and the models people
-   *          bring long-form work to. 16000 was measurably tight at high
-   *          effort.
+   *   32000  GPT-6.2 Sol and GPT-6 Luna — reasoning-heavy, and the models
+   *          people bring long-form work to. 16000 was measurably tight at
+   *          high effort.
    *   16000  Claude (thinking is adaptive, so the cap is the bill guardrail
-   *          rather than the thinking budget) and gpt-5.4.
-   *    8000  the small models, which are picked for speed and cost.
+   *          rather than the thinking budget).
+   *    8000  the Foundry models.
    *
    * `MAX_OUTPUT_TOKENS_OVERRIDES` overrides this per model per environment;
    * see models/max-output-tokens.ts. Absent here and unset there means no
@@ -253,7 +242,7 @@ export interface ModelConfig {
    * this model. Absent means the shared default in history-budget.ts
    * (256,000); `HISTORY_TOKEN_BUDGET` overrides both.
    *
-   * Not a context limit — the 5.6 family has ~1M tokens of context. It is a
+   * Not a context limit — the GPT-6 models have ~1M tokens of context. It is a
    * cost limit on the history that is re-sent every turn.
    *
    * NO MODEL SETS THIS TODAY. Every model currently takes the module default
@@ -274,7 +263,7 @@ export interface ModelConfig {
   /**
    * Input-token count above which the provider switches this model to a
    * separate, more expensive billing tier — NOT a context limit and not a
-   * failure mode. Azure bills GPT-5.6 input above 272k at a "long context"
+   * failure mode. Azure bills GPT-6 input above 272k at a "long context"
    * tier at 2x the normal rate (visible as the `LongCo*` meters); nothing
    * errors, the invoice just doubles for the whole request, cached tokens
    * included.
@@ -292,12 +281,10 @@ export interface ModelConfig {
 
 /**
  * Where a per-model fallback goes when the configured `fallbackModel` has no
- * deployment in this environment, in order. GPT-6 Luna is the fallback model;
- * gpt-5.6-luna serves an environment that does not deploy GPT-6 Luna yet.
+ * deployment in this environment, in order. GPT-6 Luna is the fallback model.
  */
 export const FALLBACK_MODEL_CHAIN: ReadonlyArray<ChatModel> = [
   "gpt-6-luna",
-  "gpt-5.6-luna",
 ];
 
 export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
@@ -342,46 +329,19 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     fallbackModel: "gpt-6-luna",
     capabilities: ["vision", "imageGen", "webSearch", "code"],
   },
-  // ── GPT-6 family (2026-09-22) ───────────────────────────────────────────
+  // ── GPT-6 Luna (2026-09-22) ─────────────────────────────────────────────
   // OpenAI list price, 2026-09-23. Azure meters not published yet
   // (2026-09-23). Verify against the Azure retail API.
-  // Source: https://developers.openai.com/api/docs/pricing and the model
-  // pages https://developers.openai.com/api/docs/models/gpt-6-sol and
+  // Source: https://developers.openai.com/api/docs/pricing and
   // https://developers.openai.com/api/docs/models/gpt-6-luna.
   // Per 1M tokens (input / output / cached input / cache write):
-  //   Sol  2.00 / 10.00 / 0.20 / 2.50
-  //   Luna 0.10 /  0.50 / 0.01 / 0.125
-  // Cache writes are 1.25x input and cache reads 0.1x, the same shape as 5.6.
-  // Above 272k input tokens the request moves to the long-context tier: 2x
-  // input and cache rates, 1.5x output (OpenAI model pages).
-  // Measured on the dev deployments 2026-09-23: reasoning.effort takes none,
+  // 0.10 / 0.50 / 0.01 / 0.125. Cache writes are 1.25x input and cache reads
+  // 0.1x. Above 272k input tokens the request moves to the long-context tier:
+  // 2x input and cache rates, 1.5x output (OpenAI model page).
+  // Measured on the dev deployment 2026-09-23: reasoning.effort takes none,
   // low, medium, high, xhigh and max ('minimal' is HTTP 400);
   // prompt_cache_options { implicit, 30m } is accepted and the usage reports
   // cache_write_tokens.
-  "gpt-6-sol": {
-    id: "gpt-6-sol",
-    name: "GPT-6 Sol",
-    description: "GPT‑6 Sol is OpenAI's production-ready frontier model for enterprise agents, coding, complex knowledge work, and multi-step reasoning",
-    badge: "Deep reasoning",
-    taskArea: "Interactive and agentic coding",
-    excelsAt: "All-round development tasks that benefit from careful, multistep validation",
-    detailsUrl: "https://ai.azure.com/catalog/models/gpt-6-sol",
-    getInstance: () => OpenAIV1ReasoningInstance(),
-    family: "gpt-6",
-    promptCacheOptionsSupported: true,
-    supportsReasoning: true,
-    supportsResponsesAPI: true,
-    supportsImageGeneration: true,
-    deploymentName: process.env.AZURE_OPENAI_API_GPT6_SOL_DEPLOYMENT_NAME,
-    defaultReasoningEffort: "low",
-    supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"],
-    pricing: { inputPerMillion: 2.00, outputPerMillion: 10.00, cachedInputPerMillion: 0.20, cacheWritePerMillion: 2.50, priceLastCheckedUtc: "2026-09-28T00:00:00Z" },
-    contextWindow: 1050000,
-    longContextThresholdTokens: 272000,
-    maxOutputTokens: 32000,
-    fallbackModel: "gpt-6-luna",
-    capabilities: ["vision", "imageGen", "webSearch", "code"],
-  },
   "gpt-6-luna": {
     id: "gpt-6-luna",
     name: "GPT-6 Luna",
@@ -393,10 +353,10 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     getInstance: () => OpenAIV1Instance(),
     family: "gpt-6",
     promptCacheOptionsSupported: true,
-    // Mirrors gpt-5.6-luna. The deployment does reason (measured 2026-09-23:
-    // 23 reasoning tokens at the API default "medium", 0 at "none"), and so
-    // does gpt-5.6-luna, which is also declared non-reasoning: no effort is
-    // sent and the picker shows no effort selector.
+    // The deployment does reason (measured 2026-09-23: 23 reasoning tokens
+    // at the API default "medium", 0 at "none"), but it is declared
+    // non-reasoning: no effort is sent and the picker shows no effort
+    // selector.
     supportsReasoning: false,
     supportsResponsesAPI: true,
     deploymentName: process.env.AZURE_OPENAI_API_GPT6_LUNA_DEPLOYMENT_NAME,
@@ -409,159 +369,10 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     hardCapEligible: true,
     capabilities: ["vision", "webSearch", "code"],
   },
-  // ── GPT-5.6 family (2026-07-09) ─────────────────────────────────────────
-  // Official list prices per 1M tokens (input / output / cached input / cache
-  // write): Sol 5.00 / 30.00 / 0.50 / 6.25, Terra 2.00 / 12.00 / 0.20 / 2.50,
-  // Luna 0.20 / 1.20 / 0.02 / 0.25. Cache reads keep the 90% cached-input
-  // discount; cache WRITES are billed at 1.25x the uncached input rate and
-  // are modelled via ModelPricing.cacheWritePerMillion.
-  // Above 272k input tokens the whole request moves to the "long context" tier
-  // at 2x the normal rate (the LongCo* meters), which is what
-  // longContextThresholdTokens keeps the carried history clear of.
-  "gpt-5.6-sol": {
-    id: "gpt-5.6-sol",
-    name: "GPT-5.6 Sol",
-    description: "GPT‑5.6-sol is OpenAI's most capable frontier model, built to deliver faster, more reliable results for complex professional work.",
-    badge: "Deep reasoning",
-    taskArea: "Deep reasoning and debugging",
-    excelsAt: "Complex reasoning over large codebases and long-running agentic work",
-    detailsUrl: "https://ai.azure.com/catalog/models/gpt-5.6-sol",
-    getInstance: () => OpenAIV1ReasoningInstance(),
-    family: "gpt-5.6",
-    promptCacheOptionsSupported: true,
-    supportsReasoning: true,
-    supportsResponsesAPI: true,
-    supportsImageGeneration: true,
-    deploymentName: process.env.AZURE_OPENAI_API_GPT56_SOL_DEPLOYMENT_NAME,
-    defaultReasoningEffort: "low",
-    supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"],
-    pricing: { inputPerMillion: 4.00, outputPerMillion: 20.00, cachedInputPerMillion: 0.40, cacheWritePerMillion: 5.00, priceLastCheckedUtc: "2026-09-28T00:00:00Z" },
-    contextWindow: 1050000,
-    longContextThresholdTokens: 272000,
-    maxOutputTokens: 32000,
-    fallbackModel: "gpt-6-luna",
-    capabilities: ["vision", "imageGen", "webSearch", "code"],
-  },
-  "gpt-5.6-terra": {
-    id: "gpt-5.6-terra",
-    name: "GPT-5.6 Terra",
-    description: "Balanced GPT-5.6 model for everyday advanced tasks",
-    badge: "Balanced",
-    taskArea: "General-purpose coding and agent tasks",
-    excelsAt: "Balanced everyday interactive and agentic coding",
-    detailsUrl: "https://ai.azure.com/catalog/models/gpt-5.6-terra",
-    getInstance: () => OpenAIV1ReasoningInstance(),
-    family: "gpt-5.6",
-    promptCacheOptionsSupported: true,
-    supportsReasoning: true,
-    supportsResponsesAPI: true,
-    supportsImageGeneration: true,
-    deploymentName: process.env.AZURE_OPENAI_API_GPT56_TERRA_DEPLOYMENT_NAME,
-    // "medium" is the effort at which Terra earns its keep on everyday work
-    // (set when Terra was the default model, 2026-09-07). It stays on medium
-    // as the fallback default (CODE_FALLBACK_DEFAULT_MODEL). Sol and Luna
-    // stay on "low".
-    defaultReasoningEffort: "medium",
-    supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"],
-    pricing: { inputPerMillion: 2.00, outputPerMillion: 12.00, cachedInputPerMillion: 0.20, cacheWritePerMillion: 2.50, priceLastCheckedUtc: "2026-09-28T00:00:00Z" },
-    contextWindow: 1050000,
-    longContextThresholdTokens: 272000,
-    maxOutputTokens: 32000,
-    fallbackModel: "gpt-6-luna",
-    capabilities: ["vision", "imageGen", "webSearch", "code"],
-  },
-  "gpt-5.6-luna": {
-    id: "gpt-5.6-luna",
-    name: "GPT-5.6 Luna",
-    description: "Fast and efficient GPT-5.6 model for everyday tasks",
-    badge: "Best value",
-    taskArea: "Fast help with simple or repetitive tasks",
-    excelsAt: "Quick, cost-efficient responses for smaller, faster coding tasks",
-    detailsUrl: "https://ai.azure.com/catalog/models/gpt-5.6-luna",
-    getInstance: () => OpenAIV1Instance(),
-    family: "gpt-5.6",
-    promptCacheOptionsSupported: true,
-    supportsReasoning: false,
-    supportsResponsesAPI: true,
-    deploymentName: process.env.AZURE_OPENAI_API_GPT56_LUNA_DEPLOYMENT_NAME,
-    defaultReasoningEffort: "low",
-    supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"],
-    pricing: { inputPerMillion: 0.20, outputPerMillion: 1.20, cachedInputPerMillion: 0.02, cacheWritePerMillion: 0.25, priceLastCheckedUtc: "2026-09-28T00:00:00Z" },
-    contextWindow: 400000,
-    longContextThresholdTokens: 272000,
-    maxOutputTokens: 32000,
-    hardCapEligible: true,
-    capabilities: ["vision", "webSearch", "code"],
-  },
-  "gpt-5.5": {
-    id: "gpt-5.5",
-    name: "GPT-5.5",
-    description: "GPT‑5.5 is a previous-generation OpenAI reasoning model for complex professional work.",
-    badge: "Deep reasoning",
-    taskArea: "Deep reasoning and debugging",
-    excelsAt: "Multi-step problem solving and architecture-level code analysis",
-    detailsUrl: "https://ai.azure.com/catalog/models/gpt-5.5",
-    getInstance: () => OpenAIV1ReasoningInstance(),
-    family: "gpt-5.5",
-    supportsReasoning: true,
-    supportsResponsesAPI: true,
-    supportsImageGeneration: true,
-    deploymentName: process.env.AZURE_OPENAI_API_GPT55_DEPLOYMENT_NAME,
-    defaultReasoningEffort: "low",
-    supportedReasoningEfforts: ["none", "low", "medium", "high", "xhigh"],
-    // No cacheWritePerMillion: gpt-5.5 does not bill cache writes separately.
-    // Standard Global (ShortCo) list price, not the Batch price.
-    pricing: { inputPerMillion: 5.00, outputPerMillion: 30.00, cachedInputPerMillion: 0.50, priceLastCheckedUtc: "2026-09-30T00:00:00Z" },
-    contextWindow: 1050000,
-    maxOutputTokens: 32000,
-    fallbackModel: "gpt-6-luna",
-    capabilities: ["vision", "imageGen", "webSearch", "code"],
-  },
-  "gpt-5.4": {
-    id: "gpt-5.4",
-    name: "GPT-5.4",
-    description: "GPT‑5.4 is an older previous-generation OpenAI reasoning model for multi-step analysis and coding.",
-    badge: "Deep reasoning",
-    taskArea: "Deep reasoning and debugging",
-    excelsAt: "Multi-step problem solving and architecture-level code analysis",
-    detailsUrl: "https://ai.azure.com/catalog/models/gpt-5.4",
-    getInstance: () => OpenAIV1ReasoningInstance(),
-    family: "gpt-5.4",
-    supportsReasoning: true,
-    supportsResponsesAPI: true,
-    supportsImageGeneration: true,
-    deploymentName: process.env.AZURE_OPENAI_API_GPT54_DEPLOYMENT_NAME,
-    defaultReasoningEffort: "low",
-    pricing: { inputPerMillion: 2.50, outputPerMillion: 15.00, cachedInputPerMillion: 0.25, priceLastCheckedUtc: "2026-09-28T00:00:00Z" },
-    contextWindow: 1050000,
-    maxOutputTokens: 16000,
-    fallbackModel: "gpt-6-luna",
-    capabilities: ["vision", "imageGen", "webSearch", "code"],
-  },
-  "gpt-5.4-mini": {
-    id: "gpt-5.4-mini",
-    name: "GPT-5.4 Mini",
-    description: "GPT‑5.4‑mini is a compact, cost‑efficient model designed for reliable performance across high‑volume, everyday AI workloads.",
-    badge: "Fast",
-    taskArea: "Agentic software development",
-    excelsAt: "Codebase exploration and is especially effective when using grep-style tools",
-    detailsUrl: "https://ai.azure.com/catalog/models/gpt-5.4-mini",
-    getInstance: () => OpenAIV1Instance(),
-    family: "gpt-5.4",
-    supportsReasoning: false,
-    supportsResponsesAPI: true,
-    deploymentName: process.env.AZURE_OPENAI_API_GPT54_MINI_DEPLOYMENT_NAME,
-    defaultReasoningEffort: "medium",
-    pricing: { inputPerMillion: 0.75, outputPerMillion: 4.50, cachedInputPerMillion: 0.075, priceLastCheckedUtc: "2026-09-30T00:00:00Z" },
-    contextWindow: 400000,
-    maxOutputTokens: 8000,
-    capabilities: ["vision", "webSearch", "code"],
-  },
-  // ── Foundry-hosted low-cost downgrade targets ──────────────────────────
+  // ── Foundry-hosted models ──────────────────────────────────────────────
   // Served via the "foundry" provider seam (OpenAI-compatible Chat
-  // Completions). Chat-only: no Responses-API tools / reasoning. Hidden from
-  // the picker by default (downgrade-only). Pricing below is indicative —
-  // confirm against the Bühler Foundry contract before enabling in prod.
+  // Completions). Chat-only: no Responses-API tools / reasoning. Pricing
+  // below is the Azure list price; a negotiated contract can differ.
   "DeepSeek-V4-Pro": {
     id: "DeepSeek-V4-Pro",
     name: "DeepSeek V4 Pro",
@@ -586,14 +397,25 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     hardCapEligible: true,
     capabilities: ["code", "imageGen"],
   },
-  "Kimi-K2.6": {
-    id: "Kimi-K2.6",
-    name: "Kimi K2.6",
-    description: "Kimi K2.6 is an open-source, native multimodal agentic model that advances practical capabilities in long-horizon coding, coding-driven design, proactive autonomous execution, and swarm-based task orchestration.",
-    badge: "Best value",
-    taskArea: "General-purpose coding and agent tasks",
-    excelsAt: "Fast, reliable answers to lightweight coding questions",
-    detailsUrl: "https://ai.azure.com/catalog/models/Kimi-K2.6",
+  // Kimi K3.1 Pro (2026-11-04) replaces Kimi K2.6 (see LEGACY_MODEL_ALIASES
+  // for stored references). Azure Retail Prices, 'Azure Kimi' Global meters
+  // (per 1M tokens, effective 2026-11-01): Kimi 3.1 Pro Inp Glbl 2.30,
+  // Kimi 3.1 Pro Outp Glbl 11.50, Kimi 3.1 Cached Inp Glbl 0.23.
+  // Context 1,048,576 tokens (Foundry model card). The card names no output
+  // limit; 8000 is this app's guardrail, the same as the other Foundry models.
+  // Measured on the dev deployment 2026-12-01: the Responses API answers
+  // HTTP 400 "does not support image inputs", so no "vision" although the
+  // card lists image input. The deployment reasons on its own; no effort is
+  // sent.
+  // Not a hard-cap target: its output price is above GPT-6.2 Sol's.
+  "Kimi-K3.1-Pro": {
+    id: "Kimi-K3.1-Pro",
+    name: "Kimi K3.1 Pro",
+    description: "Kimi K3.1 Pro is Moonshot AI's open-weight multimodal model with a 1M-token context, built for long-horizon coding and agentic knowledge work.",
+    badge: "Agentic",
+    taskArea: "Long-horizon, autonomous coding and agentic tasks",
+    excelsAt: "Long engineering sessions and deep research over large inputs",
+    detailsUrl: "https://ai.azure.com/catalog/models/Kimi-K3.1-Pro",
     getInstance: () => {
       throw new Error(
         "Foundry models run via the provider seam (streamText), not the legacy getInstance path",
@@ -603,16 +425,10 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     family: "foundry",
     supportsReasoning: false,
     supportsResponsesAPI: false,
-    deploymentName: process.env.FOUNDRY_KIMI_DEPLOYMENT_NAME,
-    // Azure Retail Prices, 'Azure Kimi' K2.6 Global meters in swedencentral
-    // (per 1K tokens): Thinking Inp glbl 0.00095, Thinking Outp glbl 0.004,
-    // cached glbl 0.00016.
-    pricing: { inputPerMillion: 0.95, outputPerMillion: 4.00, cachedInputPerMillion: 0.16, priceLastCheckedUtc: "2026-09-30T00:00:00Z" },
-    contextWindow: 262144,
+    deploymentName: process.env.FOUNDRY_KIMI_K31_PRO_DEPLOYMENT_NAME,
+    pricing: { inputPerMillion: 2.30, outputPerMillion: 11.50, cachedInputPerMillion: 0.23, priceLastCheckedUtc: "2026-12-01T00:00:00Z" },
+    contextWindow: 1048576,
     maxOutputTokens: 8000,
-    hardCapEligible: true,
-    // No "vision": the Foundry deployment rejects image input, although the
-    // catalog lists the model as multimodal.
     capabilities: ["imageGen", "code"],
   },
   "grok-4.3": {
@@ -661,8 +477,9 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     family: "claude",
     supportsReasoning: true,
     supportsResponsesAPI: false,
-    // Same default as the other Claude models; see the note on
-    // claude-opus-4-8.
+    // "low", matching the effort every Claude turn has actually been running
+    // at: resolveReasoningEffort's hardcoded fallback. RAISING it is a product
+    // and cost decision; REASONING_EFFORT_OVERRIDES is the lever for it.
     defaultReasoningEffort: "low",
     // Adaptive thinking with output_config.effort. Measured on the dev
     // deployment 2026-09-23: low, xhigh and max each answered HTTP 200 with a
@@ -681,17 +498,26 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     },
     contextWindow: 1000000,
     maxOutputTokens: 16000,
-    // See the note on claude-opus-4-8.
+    // Image input + Claude's native web search/fetch (wired in the anthropic
+    // seam). Code execution is deferred (needs the separate Anthropic Files
+    // API). Can't call the Azure built-ins (image gen etc.).
     capabilities: ["vision", "webSearch"],
   },
-  "claude-opus-4-8": {
-    id: "claude-opus-4-8",
-    name: "Claude Opus 4.8",
-    description: "Claude Opus 4.8 is Anthropic's previous-generation Opus model for coding, agents and enterprise workflows.",
-    badge: "Deep reasoning",
-    taskArea: "Deep reasoning and debugging",
+  // Claude Sonnet 5.5 (2026-09-28). Anthropic list price per 1M tokens, read
+  // 2026-12-01 (input / output / cache read / 5-minute cache write):
+  // 2.00 / 10.00 / 0.10 / 2.50. The cache READ is 0.05x input, as on Opus 5.5.
+  // Context 1M, max output 128K (Claude in Microsoft Foundry model table);
+  // 16000 is this app's guardrail, the same as Opus 5.5.
+  // Measured on the dev deployment 2026-12-01: adaptive thinking with
+  // output_config.effort low, xhigh and max each answered HTTP 200.
+  "claude-sonnet-5-5": {
+    id: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
+    description: "Claude Sonnet 5.5 is Anthropic's latest Sonnet model for coding, agents and professional work at scale, with near-Opus intelligence at Sonnet cost and speed.",
+    badge: "Balanced",
+    taskArea: "General-purpose coding and agent tasks",
     excelsAt: "Complex problem-solving challenges, sophisticated reasoning",
-    detailsUrl: "https://ai.azure.com/catalog/models/claude-opus-4-8",
+    detailsUrl: "https://ai.azure.com/catalog/models/claude-sonnet-5-5",
     getInstance: () => {
       throw new Error(
         "Anthropic models run via the provider seam (streamText), not the legacy getInstance path",
@@ -702,63 +528,27 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     supportsReasoning: true,
     supportsResponsesAPI: false,
     // "low", matching the effort every Claude turn has actually been running
-    // at: resolveReasoningEffort's hardcoded fallback. Making the default
-    // explicit is the fix; RAISING it is a product and cost decision, taken
-    // separately, and REASONING_EFFORT_OVERRIDES is the lever for it.
+    // at: resolveReasoningEffort's hardcoded fallback. RAISING it is a product
+    // and cost decision; REASONING_EFFORT_OVERRIDES is the lever for it.
     defaultReasoningEffort: "low",
-    deploymentName: process.env.AZURE_ANTHROPIC_OPUS48_DEPLOYMENT_NAME,
-    // Anthropic bills a 5-minute ephemeral cache WRITE at 1.25x base input
-    // and a read at 0.1x, same shape as GPT-5.6. The write price has to be
-    // here or computeTokenCostUsd leaves those tokens in the uncached bucket
-    // at 1.0x — and prompt-builder.ts marks a cache_control breakpoint on
-    // every Claude turn, so there are always writes to bill.
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+    deploymentName: process.env.AZURE_ANTHROPIC_SONNET55_DEPLOYMENT_NAME,
+    // Anthropic bills a 5-minute ephemeral cache WRITE at 1.25x base input.
+    // The write price has to be here or computeTokenCostUsd leaves those
+    // tokens in the uncached bucket at 1.0x — and prompt-builder.ts marks a
+    // cache_control breakpoint on every Claude turn.
     pricing: {
-      inputPerMillion: 5.0,
-      outputPerMillion: 25.0,
-      cachedInputPerMillion: 0.5,
-      cacheWritePerMillion: 6.25,
-      priceLastCheckedUtc: "2026-09-28T00:00:00Z",
+      inputPerMillion: 2.0,
+      outputPerMillion: 10.0,
+      cachedInputPerMillion: 0.1,
+      cacheWritePerMillion: 2.5,
+      priceLastCheckedUtc: "2026-12-01T00:00:00Z",
     },
     contextWindow: 1000000,
     maxOutputTokens: 16000,
     // Image input + Claude's native web search/fetch (wired in the anthropic
     // seam). Code execution is deferred (needs the separate Anthropic Files
     // API). Can't call the Azure built-ins (image gen etc.).
-    capabilities: ["vision", "webSearch"],
-  },
-  "claude-sonnet-5": {
-    id: "claude-sonnet-5",
-    name: "Claude Sonnet 5",
-    description: "Claude Sonnet 5 is Anthropic's most capable Sonnet model yet, built for coding, agents, and professional work at scale. It brings near-Opus intelligence to the model teams run every day, with the same balance of capability, cost, and speed teams already rely on Sonnet for.",
-    badge: "Balanced",
-    taskArea: "General-purpose coding and agent tasks",
-    excelsAt: "Complex problem-solving challenges, sophisticated reasoning",
-    detailsUrl: "https://ai.azure.com/catalog/models/claude-sonnet-5",
-    getInstance: () => {
-      throw new Error(
-        "Anthropic models run via the provider seam (streamText), not the legacy getInstance path",
-      );
-    },
-    provider: "anthropic",
-    family: "claude",
-    supportsReasoning: true,
-    supportsResponsesAPI: false,
-    // See the note on claude-opus-4-8.
-    defaultReasoningEffort: "low",
-    deploymentName: process.env.AZURE_ANTHROPIC_SONNET5_DEPLOYMENT_NAME,
-    // 1.25x base input for a 5-minute ephemeral cache write; see the note on
-    // claude-opus-4-8.
-    pricing: {
-      inputPerMillion: 3.0,
-      outputPerMillion: 15.0,
-      cachedInputPerMillion: 0.3,
-      cacheWritePerMillion: 3.75,
-      priceLastCheckedUtc: "2026-09-28T00:00:00Z",
-    },
-    contextWindow: 1000000,
-    maxOutputTokens: 16000,
-    // Image input + native web search/fetch (wired in the anthropic seam).
-    // Code execution deferred (Anthropic Files API differs).
     capabilities: ["vision", "webSearch"],
   },
 };
@@ -772,11 +562,69 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
  * or failing validation.
  *
  * Only the model id is aliased. Usage rows store their cost at write time
- * (usage-data.ts), so historical "gpt-6.1-sol" usage keeps the price it was
- * billed at without a pricing entry here.
+ * (usage-data.ts), so historical usage on a retired model keeps the price it
+ * was billed at without a pricing entry here.
+ *
+ * The list holds every id MODEL_CONFIGS ever had (the git history of this
+ * file) plus older Claude and Kimi ids. A thread or agent can only store an
+ * id that was valid when it was written, so the list is complete for stored
+ * data. The rules:
+ *   - small or cheap OpenAI models (mini, nano, Luna)  → gpt-6-luna
+ *   - every other OpenAI chat model                    → gpt-6.2-sol
+ *   - Claude Sonnet and Haiku                          → claude-sonnet-5-5
+ *   - Claude Opus and Fable                            → claude-opus-5-5
+ *   - Kimi                                             → Kimi-K3.1-Pro
+ * A stored reasoning effort the target does not take is clamped by
+ * clampReasoningEffort (resolveReasoningEffort), so no effort is rewritten
+ * here.
  */
 export const LEGACY_MODEL_ALIASES: Readonly<Record<string, ChatModel>> = {
+  // OpenAI, small or cheap tier
+  "gpt-5.6-luna": "gpt-6-luna",
+  "gpt-5.4-mini": "gpt-6-luna",
+  "gpt-5-mini": "gpt-6-luna",
+  "gpt-5-nano": "gpt-6-luna",
+  "gpt-4.1-mini": "gpt-6-luna",
+  "gpt-4.1-nano": "gpt-6-luna",
+  "gpt-4o-mini": "gpt-6-luna",
+  "o4-mini": "gpt-6-luna",
+  "o3-mini": "gpt-6-luna",
+  "o1-mini": "gpt-6-luna",
+  // OpenAI, every other chat model
   "gpt-6.1-sol": "gpt-6.2-sol",
+  "gpt-6-sol": "gpt-6.2-sol",
+  "gpt-5.6-sol": "gpt-6.2-sol",
+  "gpt-5.6-terra": "gpt-6.2-sol",
+  "gpt-5.5": "gpt-6.2-sol",
+  "gpt-5.4": "gpt-6.2-sol",
+  "gpt-5.3-chat": "gpt-6.2-sol",
+  "gpt-5.2": "gpt-6.2-sol",
+  "gpt-5.1": "gpt-6.2-sol",
+  "gpt-5": "gpt-6.2-sol",
+  "gpt-5-chat": "gpt-6.2-sol",
+  "gpt-5-pro": "gpt-6.2-sol",
+  "gpt-4.1": "gpt-6.2-sol",
+  "gpt-4o": "gpt-6.2-sol",
+  "gpt-4": "gpt-6.2-sol",
+  "o3": "gpt-6.2-sol",
+  "o3-pro": "gpt-6.2-sol",
+  "o1": "gpt-6.2-sol",
+  "o1-preview": "gpt-6.2-sol",
+  "computer-use-preview": "gpt-6.2-sol",
+  // Claude Sonnet and Haiku
+  "claude-sonnet-5": "claude-sonnet-5-5",
+  "claude-sonnet-4-6": "claude-sonnet-5-5",
+  "claude-sonnet-4-6-2": "claude-sonnet-5-5",
+  "claude-sonnet-4-5": "claude-sonnet-5-5",
+  "claude-haiku-4-5": "claude-sonnet-5-5",
+  // Claude Opus and Fable
+  "claude-opus-4-8": "claude-opus-5-5",
+  "claude-opus-4-6": "claude-opus-5-5",
+  "claude-opus-4-5": "claude-opus-5-5",
+  "claude-fable-5": "claude-opus-5-5",
+  // Kimi
+  "Kimi-K2.6": "Kimi-K3.1-Pro",
+  "Kimi-K2.5": "Kimi-K3.1-Pro",
 };
 
 /**
@@ -871,38 +719,29 @@ export function resolveDeployedFallbackModel(
 export const CODE_DEFAULT_MODEL: ChatModel = "gpt-6.2-sol";
 
 /**
- * The previous code default, tried first when this environment has no
- * deployment for CODE_DEFAULT_MODEL (e.g. no
- * AZURE_OPENAI_API_GPT62_SOL_DEPLOYMENT_NAME yet), so an environment that has
- * not rolled out GPT-6.2 keeps the GPT-6 Sol default it already had.
- */
-export const CODE_PREVIOUS_DEFAULT_MODEL: ChatModel = "gpt-6-sol";
-
-/**
  * Model the default falls back to when this environment has no deployment
- * for CODE_DEFAULT_MODEL nor CODE_PREVIOUS_DEFAULT_MODEL. Without it every
- * unpinned chat would go to a model with no deployment and fail with
- * "Missing deployment configuration" on every turn.
+ * for CODE_DEFAULT_MODEL. Without it every unpinned chat would go to a model
+ * with no deployment and fail with "Missing deployment configuration" on
+ * every turn. GPT-6 Luna since the older OpenAI chat models were retired
+ * (it was gpt-6-sol, then gpt-5.6-terra).
  */
-export const CODE_FALLBACK_DEFAULT_MODEL: ChatModel = "gpt-5.6-terra";
+export const CODE_FALLBACK_DEFAULT_MODEL: ChatModel = "gpt-6-luna";
 
 /**
  * The code default this environment can serve: CODE_DEFAULT_MODEL when it is
- * deployed, else CODE_PREVIOUS_DEFAULT_MODEL, else CODE_FALLBACK_DEFAULT_MODEL,
- * whichever is deployed first. When none is deployed (a bare environment, the
- * unit-test environment, or the client bundle, which cannot read server env
- * vars) there is no better answer, so CODE_DEFAULT_MODEL is returned unchanged.
+ * deployed, else CODE_FALLBACK_DEFAULT_MODEL when that is deployed. When
+ * neither is deployed (a bare environment, the unit-test environment, or the
+ * client bundle, which cannot read server env vars) there is no better
+ * answer, so CODE_DEFAULT_MODEL is returned unchanged.
  */
 export function resolveCodeDefaultModel(): ChatModel {
   if (isDeployedModel(CODE_DEFAULT_MODEL)) return CODE_DEFAULT_MODEL;
-  for (const fallback of [CODE_PREVIOUS_DEFAULT_MODEL, CODE_FALLBACK_DEFAULT_MODEL]) {
-    if (isDeployedModel(fallback)) {
-      logError("Code default model has no deployment in this environment — using the fallback", {
-        codeDefault: CODE_DEFAULT_MODEL,
-        fallback,
-      });
-      return fallback;
-    }
+  if (isDeployedModel(CODE_FALLBACK_DEFAULT_MODEL)) {
+    logError("Code default model has no deployment in this environment — using the fallback", {
+      codeDefault: CODE_DEFAULT_MODEL,
+      fallback: CODE_FALLBACK_DEFAULT_MODEL,
+    });
+    return CODE_FALLBACK_DEFAULT_MODEL;
   }
   return CODE_DEFAULT_MODEL;
 }
@@ -930,7 +769,8 @@ export function resolveCodeDefaultModel(): ChatModel {
 export function resolveDefaultModel(
   raw: string | undefined = process.env.DEFAULT_MODEL_ID,
 ): ChatModel {
-  const candidate = raw?.trim();
+  // A setting that still names a retired model keeps its intent.
+  const candidate = normalizeChatModelId(raw?.trim());
   if (!candidate) return resolveCodeDefaultModel();
   if (!Object.prototype.hasOwnProperty.call(MODEL_CONFIGS, candidate)) {
     const fallback = resolveCodeDefaultModel();
@@ -1241,7 +1081,7 @@ export interface ThreadUsage {
    * Cache WRITE tokens of the most recent turn. Persisted alongside the reads
    * so the header's cache row survives a reload: without it a reloaded thread
    * showed reads and a "plain" figure that silently included the writes, which
-   * are the expensive ones (1.25x uncached input on GPT-5.6 and Claude).
+   * are the expensive ones (1.25x uncached input on GPT-6 and Claude).
    */
   lastCacheWriteTokens?: number;
 }
@@ -1336,8 +1176,9 @@ export type ReasoningEffort = "minimal" | "low" | "medium" | "high";
 
 /**
  * Effort levels a provider will actually accept. Superset of the four values
- * the picker offers: GPT-6 and GPT-5.6 also take "none" / "xhigh" / "max",
- * GPT-5.5 takes "none" / "xhigh", and Claude Opus 5.5 takes "xhigh" / "max". Kept separate from ReasoningEffort so widening what
+ * the picker offers: GPT-6 Luna also takes "none" / "xhigh" / "max", GPT-6.2
+ * Sol and the Claude 5.5 models take "xhigh" / "max". Kept separate from
+ * ReasoningEffort so widening what
  * a deployment may configure does not widen what the UI has to render.
  */
 export type ProviderReasoningEffort =

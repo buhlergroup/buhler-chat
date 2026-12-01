@@ -38,15 +38,16 @@ Bühler Chat allows the organisation to run a private chat environment with a fa
 
 ### Multi-Provider Support
 
-- **Azure OpenAI** (GPT-6.2, GPT-6, GPT-5.6, GPT-5.5, GPT-5.4) via Responses API
-- **Anthropic Claude** (Opus 5.5, Opus 4.8, Sonnet 5) via Azure /anthropic Messages API
-- **Foundry-hosted models** (DeepSeek V4 Pro, Kimi K2.6, Grok 4.3) via OpenAI-compatible Chat Completions
+- **Azure OpenAI** (GPT-6.2 Sol, GPT-6 Luna) via Responses API
+- **Anthropic Claude** (Opus 5.5, Sonnet 5.5) via Azure /anthropic Messages API
+- **Foundry-hosted models** (DeepSeek V4 Pro, Kimi K3.1 Pro, Grok 4.3) via OpenAI-compatible Chat Completions
+- **Retired models keep working**: a thread or agent that names a retired model runs on its replacement (`LEGACY_MODEL_ALIASES` in `models.ts`)
 
 ### Cost Controls
 
 - **Per-user daily/weekly budget caps** with automatic hard-cap downgrade
 - **Intent-based model downgrade** (coding, translation, summarisation, etc.)
-- **Prompt cache billing** support for GPT-6.2, GPT-6, GPT-5.6, and Claude families
+- **Prompt cache billing** support for GPT-6.2, GPT-6, and Claude families
 
 ### SharePoint Integration
 
@@ -124,35 +125,22 @@ The project includes preconfigured VS Code debugging setups in `.vscode/launch.j
 Models appear in the picker only when their deployment environment variable is set. Configure the ones you need in `.env.local`:
 
 ```bash
-# GPT-6.2 family (Responses API)
+# OpenAI (Responses API). GPT-6 Luna also writes thread titles, is the
+# fallback model and runs the Copilot tool calls.
 AZURE_OPENAI_API_GPT62_SOL_DEPLOYMENT_NAME=gpt-6.2-sol
-
-# GPT-6 family (Responses API)
-AZURE_OPENAI_API_GPT6_SOL_DEPLOYMENT_NAME=gpt-6-sol
 AZURE_OPENAI_API_GPT6_LUNA_DEPLOYMENT_NAME=gpt-6-luna
 
-# GPT-5.6 family (Responses API)
-AZURE_OPENAI_API_GPT56_SOL_DEPLOYMENT_NAME=gpt-5.6-sol
-AZURE_OPENAI_API_GPT56_TERRA_DEPLOYMENT_NAME=gpt-5.6-terra
-AZURE_OPENAI_API_GPT56_LUNA_DEPLOYMENT_NAME=gpt-5.6-luna
-
-# GPT-5.5 (Responses API)
-AZURE_OPENAI_API_GPT55_DEPLOYMENT_NAME=gpt-5.5
-
-# GPT-5.4 family (Responses API)
-AZURE_OPENAI_API_GPT54_DEPLOYMENT_NAME=gpt-5.4
-AZURE_OPENAI_API_GPT54_MINI_DEPLOYMENT_NAME=gpt-5.4-mini
-
-# Anthropic Claude (Azure /anthropic Messages API)
+# Anthropic Claude (Azure /anthropic Messages API). Deploy the "Hosted on
+# Anthropic" version (version 1): the "Hosted on Azure" version rejects server
+# tools (web search / fetch) and the tool search the Copilot runtime uses.
 AZURE_ANTHROPIC_OPUS55_DEPLOYMENT_NAME=claude-opus-5-5
-AZURE_ANTHROPIC_OPUS48_DEPLOYMENT_NAME=claude-opus-4-8
-AZURE_ANTHROPIC_SONNET5_DEPLOYMENT_NAME=claude-sonnet-5
+AZURE_ANTHROPIC_SONNET55_DEPLOYMENT_NAME=claude-sonnet-5-5
 
-# Foundry-hosted low-cost models (OpenAI-compatible Chat Completions)
+# Foundry-hosted models (OpenAI-compatible Chat Completions)
 FOUNDRY_OPENAI_BASE_URL=https://<resource>.services.ai.azure.com/openai/v1
 FOUNDRY_API_KEY=
 FOUNDRY_DEEPSEEK_DEPLOYMENT_NAME=DeepSeek-V4-Pro
-FOUNDRY_KIMI_DEPLOYMENT_NAME=Kimi-K2.6-1
+FOUNDRY_KIMI_K31_PRO_DEPLOYMENT_NAME=Kimi-K3.1-Pro
 FOUNDRY_GROK_DEPLOYMENT_NAME=grok-4.3
 ```
 
@@ -178,7 +166,7 @@ Set the default model for new threads via `DEFAULT_MODEL_ID`:
 DEFAULT_MODEL_ID=gpt-6.2-sol
 ```
 
-When unset, the code default is `gpt-6.2-sol`, falling back to `gpt-6-sol` and then `gpt-5.6-terra` when the default has no deployment.
+When unset, the code default is `gpt-6.2-sol`, falling back to `gpt-6-luna` when the default has no deployment.
 
 ## Troubleshooting
 

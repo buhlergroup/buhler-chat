@@ -72,7 +72,7 @@ import { buildUnavailableAgentFilesPrompt } from "@/features/chat-page/chat-serv
 import { buildCodeInterpreterFilesPrompt } from "@/features/chat-page/chat-services/chat-api/code-interpreter-files-prompt";
 import { loadUsableFileSources } from "@/features/persona-page/persona-services/sharepoint-files/sharepoint-file-store";
 import { type UserPrompt } from "@/features/chat-page/chat-services/models";
-import { copilotProviderFor } from "@/features/chat-page/chat-services/copilot-runtime/runtime-flag";
+import { copilotServesModel } from "@/features/chat-page/chat-services/copilot-runtime/runtime-flag";
 import { resolveAgentRuntimeForCurrentUser } from "@/features/chat-page/chat-services/copilot-runtime/runtime-selection";
 import { copilotCodeInterpreterPlan } from "@/features/chat-page/chat-services/copilot-runtime/agent-code-interpreter";
 import { copilotRunCodeToggle } from "@/features/chat-page/chat-services/copilot-runtime/tool-defaults";
@@ -234,11 +234,20 @@ export async function POST(req: Request) {
   ctx = applyDocumentHintPlacement(ctx, modelConfig.provider);
 
   // The Copilot runtime (copilot-runtime/) serves this turn when AGENT_RUNTIME
-  // is "copilot" or the user is opted in (runtime-selection.ts). Models it
-  // cannot serve stay on the AI SDK path.
-  const useCopilotRuntime =
-    copilotProviderFor(modelConfig) !== undefined &&
-    (await resolveAgentRuntimeForCurrentUser()) === "copilot";
+  // is "copilot" or the user is opted in (runtime-selection.ts). A model it
+  // cannot serve is refused rather than run on the other engine: a silent
+  // engine switch changes tools, files and history handling mid-thread.
+  const useCopilotRuntime = (await resolveAgentRuntimeForCurrentUser()) === "copilot";
+  if (useCopilotRuntime && !copilotServesModel(modelConfig)) {
+    logWarn("/api/chat refused a model the Copilot runtime cannot serve", {
+      threadId: ctx.thread.id,
+      effectiveModel,
+    });
+    return new Response(
+      `${modelConfig.name} is not available in this environment. Choose another model.`,
+      { status: 422 },
+    );
+  }
   if (ctx.documentHintPlacement !== "none") {
     logInfo("/api/chat document hint placement", {
       threadId: ctx.thread.id,

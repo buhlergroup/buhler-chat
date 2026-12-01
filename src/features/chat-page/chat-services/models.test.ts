@@ -14,7 +14,6 @@ import {
   clampReasoningEffort,
   CODE_DEFAULT_MODEL,
   CODE_FALLBACK_DEFAULT_MODEL,
-  CODE_PREVIOUS_DEFAULT_MODEL,
   DEFAULT_MODEL,
   DEFAULT_REASONING_EFFORT_LEVELS,
   getPickableReasoningEfforts,
@@ -36,7 +35,7 @@ describe("resolveDefaultModel", () => {
   it("returns the code default when DEFAULT_MODEL_ID is unset", () => {
     expect(resolveDefaultModel(undefined)).toBe(CODE_DEFAULT_MODEL);
     expect(CODE_DEFAULT_MODEL).toBe("gpt-6.2-sol");
-    expect(CODE_FALLBACK_DEFAULT_MODEL).toBe("gpt-5.6-terra");
+    expect(CODE_FALLBACK_DEFAULT_MODEL).toBe("gpt-6-luna");
   });
 
   it("returns the code default for an empty or whitespace value", () => {
@@ -45,8 +44,8 @@ describe("resolveDefaultModel", () => {
   });
 
   it("accepts any id present in MODEL_CONFIGS", () => {
-    expect(resolveDefaultModel("gpt-5.6-luna")).toBe("gpt-5.6-luna");
-    expect(resolveDefaultModel("  gpt-5.5  ")).toBe("gpt-5.5");
+    expect(resolveDefaultModel("gpt-6-luna")).toBe("gpt-6-luna");
+    expect(resolveDefaultModel("  claude-sonnet-5-5  ")).toBe("claude-sonnet-5-5");
   });
 
   it("ignores an unknown id and logs, rather than routing chats to a dead model (negative)", () => {
@@ -71,22 +70,12 @@ describe("resolveDefaultModel", () => {
 });
 
 describe("MODEL_CONFIGS — default reasoning effort", () => {
-  it("keeps terra (the fallback default) on medium and the Sol models on low", () => {
-    // Terra's "medium" is a property of Terra, set when it was the default.
-    // The Sol convention is "low": gpt-5.6-sol ran on low while it was the
-    // default, and GPT-6 Sol keeps that convention as the new default.
-    expect(MODEL_CONFIGS["gpt-5.6-terra"].defaultReasoningEffort).toBe("medium");
-    expect(MODEL_CONFIGS["gpt-5.6-sol"].defaultReasoningEffort).toBe("low");
-    expect(MODEL_CONFIGS["gpt-5.5"].defaultReasoningEffort).toBe("low");
-  });
-
-  it("makes GPT-6.2 Sol the code default and puts the new models on low", () => {
+  it("makes GPT-6.2 Sol the code default and puts every model on low", () => {
     expect(CODE_DEFAULT_MODEL).toBe("gpt-6.2-sol");
-    expect(CODE_PREVIOUS_DEFAULT_MODEL).toBe("gpt-6-sol");
     expect(MODEL_CONFIGS["gpt-6.2-sol"].defaultReasoningEffort).toBe("low");
-    expect(MODEL_CONFIGS["gpt-6-sol"].defaultReasoningEffort).toBe("low");
     expect(MODEL_CONFIGS["gpt-6-luna"].defaultReasoningEffort).toBe("low");
     expect(MODEL_CONFIGS["claude-opus-5-5"].defaultReasoningEffort).toBe("low");
+    expect(MODEL_CONFIGS["claude-sonnet-5-5"].defaultReasoningEffort).toBe("low");
   });
 });
 
@@ -108,7 +97,7 @@ describe("chat-page.unit.models.pricing — the shipped price table holds its ow
   const entries = Object.entries(MODEL_CONFIGS);
 
   /** Families whose provider bills a prompt-cache write at a premium. */
-  const WRITE_BILLING_FAMILIES = ["gpt-6.2", "gpt-6", "gpt-5.6", "claude"];
+  const WRITE_BILLING_FAMILIES = ["gpt-6.2", "gpt-6", "claude"];
 
   it("prices every model", () => {
     for (const [id, config] of entries) {
@@ -139,7 +128,7 @@ describe("chat-page.unit.models.pricing — the shipped price table holds its ow
     const billing = entries.filter(([, c]) => WRITE_BILLING_FAMILIES.includes(c.family ?? ""));
     // Guards the guard: if the families are ever renamed this must not quietly
     // start asserting nothing.
-    expect(billing.length).toBeGreaterThanOrEqual(8);
+    expect(billing.length).toBeGreaterThanOrEqual(4);
 
     for (const [id, config] of billing) {
       expect(
@@ -166,15 +155,7 @@ describe("chat-page.unit.models.pricing — the shipped price table holds its ow
   it("pins the list prices of the models added or corrected on 2026-09-23", () => {
     // GPT-6: OpenAI list price (developers.openai.com/api/docs/pricing); the
     // Azure meters were not published yet. Claude: platform.claude.com
-    // pricing. Opus 4.8 used to carry the retired Opus 4/4.1 price
-    // (15 / 75 / 1.50 / 18.75), which over-stated every Opus 4.8 turn 3x.
-    expect(MODEL_CONFIGS["gpt-6-sol"].pricing).toEqual({
-      inputPerMillion: 2.0,
-      outputPerMillion: 10.0,
-      cachedInputPerMillion: 0.2,
-      cacheWritePerMillion: 2.5,
-      priceLastCheckedUtc: "2026-09-28T00:00:00Z",
-    });
+    // pricing.
     expect(MODEL_CONFIGS["gpt-6-luna"].pricing).toEqual({
       inputPerMillion: 0.1,
       outputPerMillion: 0.5,
@@ -190,12 +171,16 @@ describe("chat-page.unit.models.pricing — the shipped price table holds its ow
       cacheWritePerMillion: 5.0,
       priceLastCheckedUtc: "2026-09-28T00:00:00Z",
     });
-    expect(MODEL_CONFIGS["claude-opus-4-8"].pricing).toEqual({
-      inputPerMillion: 5.0,
-      outputPerMillion: 25.0,
-      cachedInputPerMillion: 0.5,
-      cacheWritePerMillion: 6.25,
-      priceLastCheckedUtc: "2026-09-28T00:00:00Z",
+  });
+
+  it("pins the list price of Claude Sonnet 5.5", () => {
+    // platform.claude.com pricing, read 2026-12-01. Cache read is 0.05x input.
+    expect(MODEL_CONFIGS["claude-sonnet-5-5"].pricing).toEqual({
+      inputPerMillion: 2.0,
+      outputPerMillion: 10.0,
+      cachedInputPerMillion: 0.1,
+      cacheWritePerMillion: 2.5,
+      priceLastCheckedUtc: "2026-12-01T00:00:00Z",
     });
   });
 
@@ -238,10 +223,10 @@ describe("resolveDefaultModel — a deployment-aware override", () => {
 
   it("prefers a deployed override, and logs rather than crashing otherwise", () => {
     mockLogError.mockClear();
-    const resolved = resolveDefaultModel("gpt-5.6-luna");
+    const resolved = resolveDefaultModel("claude-sonnet-5-5");
 
-    if (MODEL_CONFIGS["gpt-5.6-luna"].deploymentName?.trim()) {
-      expect(resolved).toBe("gpt-5.6-luna");
+    if (MODEL_CONFIGS["claude-sonnet-5-5"].deploymentName?.trim()) {
+      expect(resolved).toBe("claude-sonnet-5-5");
       expect(mockLogError).not.toHaveBeenCalled();
       return;
     }
@@ -253,7 +238,7 @@ describe("resolveDefaultModel — a deployment-aware override", () => {
       expect(resolved).toBe(CODE_FALLBACK_DEFAULT_MODEL);
     } else {
       // Nothing is deployed: honour the id and say so loudly.
-      expect(resolved).toBe("gpt-5.6-luna");
+      expect(resolved).toBe("claude-sonnet-5-5");
     }
     expect(mockLogError).toHaveBeenCalledTimes(1);
     expect(mockLogError.mock.calls[0][0]).toMatch(/no deployment/i);
@@ -275,18 +260,17 @@ describe("resolveDefaultModel — a deployment-aware override", () => {
 
 // ---------------------------------------------------------------------------
 
-describe("chat-page.unit.models.default-fallback — an undeployed code default falls back to GPT-6 Sol, then terra", () => {
+describe("chat-page.unit.models.default-fallback — an undeployed code default falls back to GPT-6 Luna", () => {
   /**
    * GPT-6.2 Sol is the code default, but an environment may not deploy it yet
    * (no AZURE_OPENAI_API_GPT62_SOL_DEPLOYMENT_NAME). Then every unpinned chat
-   * must go to a model that CAN serve a turn — GPT-6 Sol, else gpt-5.6-terra —
-   * and not to the undeployed default, which would 500 on every turn.
+   * must go to a model that CAN serve a turn — GPT-6 Luna — and not to the
+   * undeployed default, which would 500 on every turn.
    */
   const ids = [
     CODE_DEFAULT_MODEL,
-    CODE_PREVIOUS_DEFAULT_MODEL,
     CODE_FALLBACK_DEFAULT_MODEL,
-    "gpt-5.6-luna",
+    "claude-sonnet-5-5",
   ] as const;
   const saved: Record<string, string | undefined> = {};
 
@@ -305,42 +289,39 @@ describe("chat-page.unit.models.default-fallback — an undeployed code default 
 
   it("uses GPT-6.2 Sol when it is deployed", () => {
     deploy("gpt-6.2-sol");
-    deploy("gpt-6-sol");
-    deploy("gpt-5.6-terra");
+    deploy("gpt-6-luna");
     expect(resolveDefaultModel(undefined)).toBe("gpt-6.2-sol");
     expect(mockLogError).not.toHaveBeenCalled();
   });
 
-  it("falls back to GPT-6 Sol when GPT-6.2 Sol has no deployment, and logs it", () => {
-    deploy("gpt-6-sol");
-    deploy("gpt-5.6-terra");
-    expect(resolveDefaultModel(undefined)).toBe("gpt-6-sol");
+  it("falls back to GPT-6 Luna when GPT-6.2 Sol has no deployment, and logs it", () => {
+    deploy("gpt-6-luna");
+    expect(resolveDefaultModel(undefined)).toBe("gpt-6-luna");
+    expect(resolveDefaultModel("   ")).toBe("gpt-6-luna");
     expect(mockLogError).toHaveBeenCalledWith(
       expect.stringMatching(/no deployment/i),
-      expect.objectContaining({ codeDefault: "gpt-6.2-sol", fallback: "gpt-6-sol" }),
+      expect.objectContaining({ codeDefault: "gpt-6.2-sol", fallback: "gpt-6-luna" }),
     );
   });
 
-  it("falls back to terra when neither Sol model has a deployment, and logs it", () => {
-    deploy("gpt-5.6-terra");
-    expect(resolveDefaultModel(undefined)).toBe("gpt-5.6-terra");
-    expect(resolveDefaultModel("   ")).toBe("gpt-5.6-terra");
-    expect(mockLogError).toHaveBeenCalledWith(
-      expect.stringMatching(/no deployment/i),
-      expect.objectContaining({ codeDefault: "gpt-6.2-sol", fallback: "gpt-5.6-terra" }),
-    );
+  it("falls back to GPT-6 Luna for an unknown or undeployed DEFAULT_MODEL_ID when Sol is undeployed", () => {
+    deploy("gpt-6-luna");
+    expect(resolveDefaultModel("gpt-nope")).toBe("gpt-6-luna");
+    expect(resolveDefaultModel("claude-sonnet-5-5")).toBe("gpt-6-luna");
   });
 
-  it("falls back to terra for an unknown or undeployed DEFAULT_MODEL_ID when Sol is undeployed", () => {
-    deploy("gpt-5.6-terra");
-    expect(resolveDefaultModel("gpt-nope")).toBe("gpt-5.6-terra");
-    expect(resolveDefaultModel("gpt-5.6-luna")).toBe("gpt-5.6-terra");
+  it("still honours a deployed DEFAULT_MODEL_ID over the code defaults", () => {
+    deploy("gpt-6-luna");
+    deploy("claude-sonnet-5-5");
+    expect(resolveDefaultModel("claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
   });
 
-  it("still honours a deployed DEFAULT_MODEL_ID over both code defaults", () => {
-    deploy("gpt-5.6-terra");
-    deploy("gpt-5.6-luna");
-    expect(resolveDefaultModel("gpt-5.6-luna")).toBe("gpt-5.6-luna");
+  it("maps a retired DEFAULT_MODEL_ID to its replacement before the deployment check", () => {
+    deploy("gpt-6.2-sol");
+    deploy("claude-sonnet-5-5");
+    expect(resolveDefaultModel("claude-sonnet-5")).toBe("claude-sonnet-5-5");
+    expect(resolveDefaultModel("gpt-5.6-terra")).toBe("gpt-6.2-sol");
+    expect(mockLogError).not.toHaveBeenCalled();
   });
 
   it("returns GPT-6.2 Sol unchanged when nothing is deployed (negative)", () => {
@@ -369,8 +350,8 @@ describe("chat-page.unit.models.reasoning — every model can be asked to think"
   });
 
   it("never sends an effort for a model that does not reason (negative)", () => {
-    // A non-reasoning model is allowed to carry a default — gpt-5.6-luna and
-    // gpt-5.4-mini both do — because the seam gates on supportsReasoning and
+    // A non-reasoning model is allowed to carry a default — gpt-6-luna does —
+    // because the seam gates on supportsReasoning and
     // never puts the value on the wire. What must hold is that the gate is the
     // only thing deciding, i.e. the value is inert rather than absent.
     const nonReasoning = entries.filter(([, c]) => !c.supportsReasoning);
@@ -398,7 +379,7 @@ describe("chat-page.unit.models.reasoning — every model can be asked to think"
     // Verbatim from the dev deployments. Widening either of these to suit the
     // UI is what caused the 400s, so they are pinned rather than derived.
     for (const [id, config] of entries) {
-      if (config.family === "gpt-6" || config.family === "gpt-5.6") {
+      if (config.family === "gpt-6") {
         expect(config.supportedReasoningEfforts, id).toEqual([
           "none", "low", "medium", "high", "xhigh", "max",
         ]);
@@ -408,20 +389,14 @@ describe("chat-page.unit.models.reasoning — every model can be asked to think"
           "low", "medium", "high", "xhigh", "max",
         ]);
       }
-      if (config.family === "gpt-5.5") {
-        expect(config.supportedReasoningEfforts, id).toEqual([
-          "none", "low", "medium", "high", "xhigh",
-        ]);
-      }
     }
-    // Opus 5.5 is the one Claude model with a measured list (xhigh and max
-    // answered 200 on the dev deployment); the others keep the default set and
-    // the anthropic seam maps xhigh/max to high for them.
-    expect(MODEL_CONFIGS["claude-opus-5-5"].supportedReasoningEfforts).toEqual([
-      "low", "medium", "high", "xhigh", "max",
-    ]);
-    expect(MODEL_CONFIGS["claude-opus-4-8"].supportedReasoningEfforts).toBeUndefined();
-    expect(MODEL_CONFIGS["claude-sonnet-5"].supportedReasoningEfforts).toBeUndefined();
+    // Both Claude models have a measured list (xhigh and max answered 200 on
+    // the dev deployments).
+    for (const id of ["claude-opus-5-5", "claude-sonnet-5-5"] as const) {
+      expect(MODEL_CONFIGS[id].supportedReasoningEfforts, id).toEqual([
+        "low", "medium", "high", "xhigh", "max",
+      ]);
+    }
   });
 });
 
@@ -429,18 +404,18 @@ describe("chat-page.unit.models.reasoning — every model can be asked to think"
 
 describe("chat-page.unit.models.effort-clamp — the picker follows the provider", () => {
   it("hides a level the model does not accept", () => {
-    // No 5.6 or 5.5 deployment takes "minimal".
-    expect(getPickableReasoningEfforts("gpt-5.6-terra")).toEqual([
+    // No GPT-6 deployment takes "minimal".
+    expect(getPickableReasoningEfforts("gpt-6.2-sol")).toEqual([
       "low",
       "medium",
       "high",
     ]);
-    expect(getPickableReasoningEfforts("gpt-5.5")).toEqual(["low", "medium", "high"]);
+    expect(getPickableReasoningEfforts("gpt-6-luna")).toEqual(["low", "medium", "high"]);
   });
 
   it("offers all four for a model that names no list, and for no model at all", () => {
-    // gpt-5.4 declares no list, so it keeps the picker's own four.
-    expect(getPickableReasoningEfforts("gpt-5.4")).toEqual([
+    // DeepSeek declares no list, so it keeps the picker's own four.
+    expect(getPickableReasoningEfforts("DeepSeek-V4-Pro")).toEqual([
       ...DEFAULT_REASONING_EFFORT_LEVELS,
     ]);
     expect(getPickableReasoningEfforts(undefined)).toEqual([
@@ -450,7 +425,7 @@ describe("chat-page.unit.models.effort-clamp — the picker follows the provider
 
   it("keeps the picker's own order, not the config's", () => {
     // The config lists "none" first; the picker must not start showing it.
-    const pickable = getPickableReasoningEfforts("gpt-5.6-sol");
+    const pickable = getPickableReasoningEfforts("gpt-6-luna");
     expect(pickable).not.toContain("none");
     expect(pickable).toEqual([...pickable].sort(
       (a, b) =>
@@ -460,36 +435,37 @@ describe("chat-page.unit.models.effort-clamp — the picker follows the provider
   });
 
   it("maps an unsupported level down to low, and leaves a supported one alone", () => {
-    expect(clampReasoningEffort("gpt-5.6-terra", "minimal")).toBe("low");
-    expect(clampReasoningEffort("gpt-5.5", "minimal")).toBe("low");
-    expect(clampReasoningEffort("gpt-5.5", "max")).toBe("low"); // 5.5 stops at xhigh
-    expect(clampReasoningEffort("gpt-5.6-terra", "max")).toBe("max");
-    expect(clampReasoningEffort("gpt-5.6-terra", "xhigh")).toBe("xhigh");
-    expect(clampReasoningEffort("gpt-5.4", "minimal")).toBe("minimal");
-    // Opus 5.5 was measured to accept xhigh and max; Anthropic has no minimal.
+    expect(clampReasoningEffort("gpt-6-luna", "minimal")).toBe("low");
+    expect(clampReasoningEffort("gpt-6-luna", "none")).toBe("none");
+    expect(clampReasoningEffort("gpt-6-luna", "max")).toBe("max");
+    // A model with no list keeps the picker's own four, "minimal" included.
+    expect(clampReasoningEffort("DeepSeek-V4-Pro", "minimal")).toBe("minimal");
+    expect(clampReasoningEffort("DeepSeek-V4-Pro", "max")).toBe("low");
+    // Both Claude models were measured to accept xhigh and max; Anthropic has
+    // no minimal.
     expect(clampReasoningEffort("claude-opus-5-5", "xhigh")).toBe("xhigh");
     expect(clampReasoningEffort("claude-opus-5-5", "max")).toBe("max");
     expect(clampReasoningEffort("claude-opus-5-5", "minimal")).toBe("low");
-    expect(clampReasoningEffort("gpt-6-sol", "minimal")).toBe("low");
-    expect(clampReasoningEffort("gpt-6-sol", "max")).toBe("max");
+    expect(clampReasoningEffort("claude-sonnet-5-5", "max")).toBe("max");
+    expect(clampReasoningEffort("claude-sonnet-5-5", "minimal")).toBe("low");
     expect(clampReasoningEffort("gpt-6.2-sol", "minimal")).toBe("low");
     expect(clampReasoningEffort("gpt-6.2-sol", "none")).toBe("low");
     expect(clampReasoningEffort("gpt-6.2-sol", "max")).toBe("max");
   });
 
-  it("offers Opus 5.5 low / medium / high in the picker, not minimal", () => {
+  it("offers the Claude models low / medium / high in the picker, not minimal", () => {
     expect(getPickableReasoningEfforts("claude-opus-5-5")).toEqual([
       "low",
       "medium",
       "high",
     ]);
-    expect(getPickableReasoningEfforts("gpt-6-sol")).toEqual(["low", "medium", "high"]);
+    expect(getPickableReasoningEfforts("claude-sonnet-5-5")).toEqual(["low", "medium", "high"]);
     expect(getPickableReasoningEfforts("gpt-6.2-sol")).toEqual(["low", "medium", "high"]);
   });
 
   it("is idempotent and safe for an unknown model", () => {
-    const once = clampReasoningEffort("gpt-5.6-sol", "minimal");
-    expect(clampReasoningEffort("gpt-5.6-sol", once)).toBe(once);
+    const once = clampReasoningEffort("gpt-6.2-sol", "minimal");
+    expect(clampReasoningEffort("gpt-6.2-sol", once)).toBe(once);
     expect(clampReasoningEffort(undefined, "minimal")).toBe("minimal");
   });
 });
@@ -499,15 +475,8 @@ describe("chat-page.unit.models.history-guard - the effective history budget per
   // afford to be handed: its long-context billing threshold minus a reserve,
   // else 60 % of its context window. These assert the real MODEL_CONFIGS
   // numbers, not fixtures, so a new model cannot quietly get an unguarded one.
-  it("gives every GPT-6 and 5.6 model an effective budget of 256,000 (272k tier - 16k reserve)", () => {
-    for (const id of [
-      "gpt-6.2-sol",
-      "gpt-6-sol",
-      "gpt-6-luna",
-      "gpt-5.6-sol",
-      "gpt-5.6-terra",
-      "gpt-5.6-luna",
-    ] as const) {
+  it("gives every GPT-6 model an effective budget of 256,000 (272k tier - 16k reserve)", () => {
+    for (const id of ["gpt-6.2-sol", "gpt-6-luna"] as const) {
       const config = MODEL_CONFIGS[id];
       expect(config.longContextThresholdTokens).toBe(272_000);
       expect(
@@ -521,7 +490,7 @@ describe("chat-page.unit.models.history-guard - the effective history budget per
   });
 
   it("leaves Claude on the configured default - its 1M window guards higher", () => {
-    for (const id of ["claude-opus-5-5", "claude-opus-4-8", "claude-sonnet-5"] as const) {
+    for (const id of ["claude-opus-5-5", "claude-sonnet-5-5"] as const) {
       const config = MODEL_CONFIGS[id];
       // No known billing cliff on the Azure /anthropic seam.
       expect(config.longContextThresholdTokens).toBeUndefined();
@@ -643,7 +612,7 @@ describe("chat-page.unit.models.legacy-alias — a replaced model id keeps worki
   });
 
   it("leaves current, unknown and missing ids unchanged (negative)", () => {
-    expect(normalizeChatModelId("gpt-6-sol")).toBe("gpt-6-sol");
+    expect(normalizeChatModelId("gpt-6-luna")).toBe("gpt-6-luna");
     expect(normalizeChatModelId("not-a-model")).toBe("not-a-model");
     expect(normalizeChatModelId(undefined)).toBeUndefined();
     expect(normalizeChatModelId("toString")).toBe("toString");
@@ -665,14 +634,17 @@ describe("chat-page.unit.models.legacy-alias — a replaced model id keeps worki
 });
 
 describe("chat-page.unit.models.image-input — image input follows the vision capability", () => {
-  it("Kimi K2.6 and DeepSeek V4 Pro do not take images (their deployments reject them)", () => {
-    expect(MODEL_CONFIGS["Kimi-K2.6"].capabilities ?? []).not.toContain("vision");
-    expect(modelAcceptsImages("Kimi-K2.6")).toBe(false);
+  it("DeepSeek V4 Pro does not take images (its deployment rejects them)", () => {
+    expect(MODEL_CONFIGS["DeepSeek-V4-Pro"].capabilities ?? []).not.toContain("vision");
     expect(modelAcceptsImages("DeepSeek-V4-Pro")).toBe(false);
   });
 
+  it("Kimi K3.1 Pro does not take images (the Responses API answers 400 for an image)", () => {
+    expect(modelAcceptsImages("Kimi-K3.1-Pro")).toBe(false);
+  });
+
   it("vision models and the default model take images", () => {
-    expect(modelAcceptsImages("gpt-5.6-luna")).toBe(true);
+    expect(modelAcceptsImages("gpt-6-luna")).toBe(true);
     expect(modelAcceptsImages(DEFAULT_MODEL)).toBe(
       MODEL_CONFIGS[DEFAULT_MODEL].capabilities?.includes("vision") ?? false,
     );
@@ -682,6 +654,6 @@ describe("chat-page.unit.models.image-input — image input follows the vision c
   });
 
   it("names the model in the message", () => {
-    expect(imageInputNotSupportedMessage("Kimi-K2.6")).toContain("Kimi K2.6");
+    expect(imageInputNotSupportedMessage("DeepSeek-V4-Pro")).toContain("DeepSeek V4 Pro");
   });
 });

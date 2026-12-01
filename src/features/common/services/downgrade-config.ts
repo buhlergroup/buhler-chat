@@ -3,7 +3,9 @@ import "server-only";
 import {
   ChatModel,
   ChatIntent,
+  LEGACY_MODEL_ALIASES,
   MODEL_CONFIGS,
+  normalizeChatModelId,
 } from "@/features/chat-page/chat-services/models";
 import { logWarn } from "./logger";
 
@@ -55,15 +57,37 @@ function isDeployed(id: ChatModel): boolean {
   return !!MODEL_CONFIGS[id]?.deploymentName;
 }
 
+/** Settings already warned about, so a bad value logs once, not every turn. */
+const warnedRetiredTargets = new Set<string>();
+
 /**
  * Resolve a single configured target id (env value) to a deployed ChatModel,
  * or undefined if unset/unknown/undeployed (logging the reason).
+ *
+ * `mapRetired`: a hard-cap entry that names a retired model keeps its
+ * intent (the replacement is cheap too). An intent target does NOT: a
+ * retired id is dropped with one warning, because its replacement may cost
+ * more than the model the turn would have run on.
  */
 function resolveConfiguredTarget(
   envVar: string,
   raw: string | undefined,
+  { mapRetired }: { mapRetired: boolean },
 ): ChatModel | undefined {
-  const id = raw?.trim();
+  const trimmed = raw?.trim();
+  if (
+    !mapRetired &&
+    trimmed &&
+    Object.prototype.hasOwnProperty.call(LEGACY_MODEL_ALIASES, trimmed)
+  ) {
+    const key = `${envVar}=${trimmed}`;
+    if (!warnedRetiredTargets.has(key)) {
+      warnedRetiredTargets.add(key);
+      logWarn("downgrade-config: ignoring a retired model id", { envVar, id: trimmed });
+    }
+    return undefined;
+  }
+  const id = mapRetired ? normalizeChatModelId(trimmed) : trimmed;
   if (!id) return undefined;
   if (!isValidModel(id)) {
     logWarn("downgrade-config: ignoring unknown model id", { envVar, id });
@@ -81,9 +105,8 @@ export function getDowngradeTargets(): DowngradeTargets {
   let hardCapSet = (Object.keys(MODEL_CONFIGS) as ChatModel[])
     .filter((id) => MODEL_CONFIGS[id].hardCapEligible && isDeployed(id))
     // Cheapest-first by output price, then by input price, then by model id.
-    // Output price alone leaves ties (gpt-5.6-luna and DeepSeek-V4-Pro are both
-    // 1.20/1M output; gpt-6-luna, the fallback model, is cheapest at 0.50),
-    // and a tie under Array.prototype.sort resolves by
+    // Output price alone can leave ties (two models with the same output
+    // price), and a tie under Array.prototype.sort resolves by
     // MODEL_CONFIGS declaration order — so which model a capped user landed on
     // depended on the order of an object literal. The extra keys make the
     // ordering a property of the prices, not of the file.
@@ -104,7 +127,7 @@ export function getDowngradeTargets(): DowngradeTargets {
   if (allowList && allowList.length > 0) {
     const ordered: ChatModel[] = [];
     for (const raw of allowList) {
-      const id = resolveConfiguredTarget("DOWNGRADE_HARDCAP_MODELS", raw);
+      const id = resolveConfiguredTarget("DOWNGRADE_HARDCAP_MODELS", raw, { mapRetired: true });
       // Only keep ids that are also genuinely eligible; ops shouldn't be able
       // to designate a non-eligible model as a cap target by env alone.
       if (id && MODEL_CONFIGS[id].hardCapEligible && !ordered.includes(id)) {
@@ -118,6 +141,7 @@ export function getDowngradeTargets(): DowngradeTargets {
   const codingTarget = resolveConfiguredTarget(
     "DOWNGRADE_INTENT_CODING_MODEL",
     process.env.DOWNGRADE_INTENT_CODING_MODEL,
+    { mapRetired: false },
   );
   if (codingTarget) intentByClass.coding = codingTarget;
 
@@ -126,6 +150,7 @@ export function getDowngradeTargets(): DowngradeTargets {
   const defaultTarget = resolveConfiguredTarget(
     "DOWNGRADE_INTENT_DEFAULT_MODEL",
     process.env.DOWNGRADE_INTENT_DEFAULT_MODEL,
+    { mapRetired: false },
   );
   if (defaultTarget) {
     intentByClass.translation = defaultTarget;

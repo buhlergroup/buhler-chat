@@ -353,11 +353,12 @@ This is the largest feature folder with complex state management and streaming.
 
 **Models:**
 - `chat-services/models.ts`
-  - `ChatModel` type (gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5, gpt-5.4, gpt-5.4-mini)
+  - `ChatModel` type (gpt-6.2-sol, gpt-6-luna, DeepSeek-V4-Pro, Kimi-K3.1-Pro, grok-4.3, claude-opus-5-5, claude-sonnet-5-5)
+  - `LEGACY_MODEL_ALIASES` / `normalizeChatModelId` — retired ids mapped to their replacement at read time
   - `MODEL_CONFIGS` record with pricing, context window, reasoning support
   - `ChatThreadModel`, `ChatMessageModel`, `ChatDocumentModel`, `AttachedFileModel`
   - `UserPrompt`, `AzureChatCompletion` response types
-  - `DEFAULT_MODEL` = "gpt-5.5"
+  - `DEFAULT_MODEL` = "gpt-6.2-sol" (code default; `DEFAULT_MODEL_ID` overrides)
 
 **Constants:**
 - `chat-services/code-interpreter-constants.ts`
@@ -946,7 +947,7 @@ This folder contains shadcn/ui and custom UI primitives. Most are pure presentat
 
 **Completions API** (main LLM)
 - Used in: chat-api-response.ts, openai-responses-stream.ts
-- Models: gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.5, gpt-5.4, gpt-5.4-mini
+- Models: gpt-6.2-sol, gpt-6-luna
 - Test strategy: Mock streaming response
 
 **Embeddings API**

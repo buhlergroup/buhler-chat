@@ -48,12 +48,12 @@ describe("chat-page.unit.file-store.image-input — images need a model with vis
     mockWorkspaceUpload.mockResolvedValue({ status: "OK", response: { handled: false } });
   });
 
-  it("refuses an image for Kimi K2.6 and names the model", async () => {
-    selectModel("Kimi-K2.6");
+  it("refuses an image for a text-only model (DeepSeek V4 Pro) and names the model", async () => {
+    selectModel("DeepSeek-V4-Pro");
 
     await attachImage();
 
-    expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining("Kimi K2.6"));
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining("DeepSeek V4 Pro"));
     // Refused before anything is stored in the chat workspace.
     expect(mockWorkspaceUpload).not.toHaveBeenCalled();
     expect(fileStore.loading).toBe("idle");
@@ -63,7 +63,7 @@ describe("chat-page.unit.file-store.image-input — images need a model with vis
   });
 
   it("attaches an image for a model with vision", async () => {
-    selectModel("gpt-5.6-luna");
+    selectModel("gpt-6-luna");
 
     await attachImage();
 

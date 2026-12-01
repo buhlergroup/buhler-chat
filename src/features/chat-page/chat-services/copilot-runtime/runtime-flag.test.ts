@@ -23,8 +23,13 @@ describe("copilotProviderFor", () => {
   });
 
   it("leaves other models on the AI SDK path", () => {
-    expect(copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, deploymentName: "d" })).toBeUndefined();
     expect(copilotProviderFor({ supportsResponsesAPI: false, deploymentName: "d" })).toBeUndefined();
     expect(copilotProviderFor({ supportsResponsesAPI: true })).toBeUndefined();
+  });
+
+  it("serves Foundry models through the foundry provider (Chat Completions)", () => {
+    expect(copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, deploymentName: "d" })).toBe("foundry");
+    // No deployment, no provider (negative).
+    expect(copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false })).toBeUndefined();
   });
 });

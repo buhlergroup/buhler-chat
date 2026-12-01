@@ -171,10 +171,10 @@ describe("common.unit.usage — CheckLimits", () => {
   });
 
   it("common.unit.usage.005: returns {exceeded:false} when model has no limits", async () => {
-    // gpt-5.4-mini has no dailyTokenLimit or dailyCostLimit in MODEL_CONFIGS
+    // gpt-6-luna has no dailyTokenLimit or dailyCostLimit in MODEL_CONFIGS
     // This call should not even reach Cosmos since CheckLimits early-returns
     const { CheckLimits } = await import("./usage-service");
-    const result = await CheckLimits("u", "gpt-5.4-mini");
+    const result = await CheckLimits("u", "gpt-6-luna");
     expect(result.exceeded).toBe(false);
   });
 
@@ -182,16 +182,16 @@ describe("common.unit.usage — CheckLimits", () => {
     // Patch MODEL_CONFIGS on the actual models module before calling CheckLimits
     // Since usage-service imports MODEL_CONFIGS by reference, we patch the exported object
     const modelsModule = await import("@/features/chat-page/chat-services/models");
-    const origDailyTokenLimit = (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit;
-    const origFallback = (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel;
+    const origDailyTokenLimit = (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit;
+    const origFallback = (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel;
     // Mutate the shared reference directly
-    (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit = 1000;
-    (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel = "gpt-5.4-mini";
+    (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit = 1000;
+    (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel = "gpt-6-luna";
 
     try {
       const docWithUsage = makeUsageDoc("u", "2026-05-15", {
         models: {
-          "gpt-5.4": {
+          "gpt-6.2-sol": {
             inputTokens: 600,
             outputTokens: 500, // total 1100 >= 1000
             cachedTokens: 0,
@@ -203,32 +203,32 @@ describe("common.unit.usage — CheckLimits", () => {
       mockRead.mockResolvedValueOnce({ resource: docWithUsage });
 
       const { CheckLimits } = await import("./usage-service");
-      const result = await CheckLimits("u", "gpt-5.4");
+      const result = await CheckLimits("u", "gpt-6.2-sol");
       expect(result.exceeded).toBe(true);
       expect(result.limitType).toBe("tokens");
       expect(result.currentUsage).toBe(1100);
       expect(result.limit).toBe(1000);
-      expect(result.fallbackModel).toBe("gpt-5.4-mini");
+      expect(result.fallbackModel).toBe("gpt-6-luna");
     } finally {
-      (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit = origDailyTokenLimit;
-      (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel = origFallback;
+      (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit = origDailyTokenLimit;
+      (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel = origFallback;
     }
   });
 
   it("common.unit.usage.007: returns exceeded:true, limitType:cost when cost limit hit", async () => {
     const modelsModule = await import("@/features/chat-page/chat-services/models");
-    const origTokenLimit = (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit;
-    const origCostLimit = (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyCostLimit;
-    const origFallback = (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel;
+    const origTokenLimit = (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit;
+    const origCostLimit = (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyCostLimit;
+    const origFallback = (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel;
 
-    (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit = undefined;
-    (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyCostLimit = 1.0;
-    (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel = "gpt-5.4-mini";
+    (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit = undefined;
+    (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyCostLimit = 1.0;
+    (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel = "gpt-6-luna";
 
     try {
       const docWithUsage = makeUsageDoc("u", "2026-05-15", {
         models: {
-          "gpt-5.4": {
+          "gpt-6.2-sol": {
             inputTokens: 100,
             outputTokens: 50,
             cachedTokens: 0,
@@ -240,36 +240,36 @@ describe("common.unit.usage — CheckLimits", () => {
       mockRead.mockResolvedValueOnce({ resource: docWithUsage });
 
       const { CheckLimits } = await import("./usage-service");
-      const result = await CheckLimits("u", "gpt-5.4");
+      const result = await CheckLimits("u", "gpt-6.2-sol");
       expect(result.exceeded).toBe(true);
       expect(result.limitType).toBe("cost");
       expect(result.currentUsage).toBe(1.5);
       expect(result.limit).toBe(1.0);
     } finally {
-      (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit = origTokenLimit;
-      (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyCostLimit = origCostLimit;
-      (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel = origFallback;
+      (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit = origTokenLimit;
+      (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyCostLimit = origCostLimit;
+      (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel = origFallback;
     }
   });
 
   it("common.unit.usage.008: returns false when no usage row exists for that model", async () => {
     const modelsModule = await import("@/features/chat-page/chat-services/models");
-    const origTokenLimit = (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit;
-    const origFallback = (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel;
+    const origTokenLimit = (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit;
+    const origFallback = (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel;
 
-    (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit = 1000;
-    (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel = "gpt-5.4-mini";
+    (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit = 1000;
+    (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel = "gpt-6-luna";
 
     try {
-      // Doc exists but models["gpt-5.4"] entry is absent
+      // Doc exists but models["gpt-6.2-sol"] entry is absent
       mockRead.mockResolvedValueOnce({ resource: makeUsageDoc("u", "2026-05-15") });
 
       const { CheckLimits } = await import("./usage-service");
-      const result = await CheckLimits("u", "gpt-5.4");
+      const result = await CheckLimits("u", "gpt-6.2-sol");
       expect(result.exceeded).toBe(false);
     } finally {
-      (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).dailyTokenLimit = origTokenLimit;
-      (modelsModule.MODEL_CONFIGS["gpt-5.4"] as any).fallbackModel = origFallback;
+      (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).dailyTokenLimit = origTokenLimit;
+      (modelsModule.MODEL_CONFIGS["gpt-6.2-sol"] as any).fallbackModel = origFallback;
     }
   });
 });

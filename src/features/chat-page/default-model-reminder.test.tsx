@@ -8,7 +8,7 @@ import {
 
 // A server default that differs from the client code default, as when
 // DEFAULT_MODEL_ID is set on the server.
-const SERVER_DEFAULT = "gpt-5.6-terra";
+const SERVER_DEFAULT = "claude-sonnet-5-5";
 
 describe("DefaultModelReminder", () => {
   it("appears when no model is saved and names the server default", () => {

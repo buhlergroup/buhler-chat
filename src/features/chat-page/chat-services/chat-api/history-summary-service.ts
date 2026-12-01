@@ -57,7 +57,12 @@ import { resolveProvider } from "../models/provider-seam";
 import { reportHistorySummaryTokens } from "@/features/common/services/chat-metrics-service";
 import { logError, logInfo, logWarn } from "@/features/common/services/logger";
 import { estimateTextTokens, type BudgetMessage } from "./history-budget";
-import { MODEL_CONFIGS, type ChatModel, type ModelConfig } from "../models";
+import {
+  MODEL_CONFIGS,
+  normalizeChatModelId,
+  type ChatModel,
+  type ModelConfig,
+} from "../models";
 import type { SummaryOutcome } from "./compaction-part";
 import {
   HISTORY_SUMMARY_ATTRIBUTE,
@@ -81,9 +86,8 @@ export function isHistorySummaryEnabled(): boolean {
 export type HistorySummaryModelSource =
   | "env"
   | "thread"
-  | "terra"
+  | "sol"
   | "luna"
-  | "luna-5.6"
   | "titles";
 
 export interface HistorySummaryModel {
@@ -128,9 +132,8 @@ function modelOwningDeployment(
  *
  * ## Order
  *
- * `HISTORY_SUMMARY_DEPLOYMENT_NAME` > the thread's own model > Terra > GPT-6
- * Luna > gpt-5.6-luna >
- * the deployment already used for thread titles. A candidate that names a
+ * `HISTORY_SUMMARY_DEPLOYMENT_NAME` > the thread's own model > GPT-6.2 Sol >
+ * GPT-6 Luna > the deployment named by AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME. A candidate that names a
  * deployment no model config owns is SKIPPED and logged — the seam could not
  * build a client for it, and a silent 404 on every trim is what this whole
  * change is fixing.
@@ -156,12 +159,12 @@ export function resolveHistorySummaryModel(input?: {
     | { source: HistorySummaryModelSource; modelId: string | undefined }
   > = [
     { source: "env", deploymentName: process.env.HISTORY_SUMMARY_DEPLOYMENT_NAME },
-    { source: "thread", modelId: input?.selectedModel },
-    { source: "terra", modelId: "gpt-5.6-terra" },
-    // GPT-6 Luna is the fallback model; gpt-5.6-luna serves an environment
-    // that does not deploy it. An undeployed candidate is skipped below.
+    // A thread stored on a retired model summarises on its replacement.
+    { source: "thread", modelId: normalizeChatModelId(input?.selectedModel) },
+    // GPT-6.2 Sol is the quality fallback, GPT-6 Luna the cheap one. An
+    // undeployed candidate is skipped below.
+    { source: "sol", modelId: "gpt-6.2-sol" },
     { source: "luna", modelId: "gpt-6-luna" },
-    { source: "luna-5.6", modelId: "gpt-5.6-luna" },
     {
       source: "titles",
       deploymentName: process.env.AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME,

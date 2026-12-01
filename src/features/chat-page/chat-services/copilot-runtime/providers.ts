@@ -19,14 +19,17 @@ import { copilotProviderFor } from "./runtime-flag";
  *   anthropic  Claude on Azure AI Foundry, https://<resource>.services.ai.azure.com/anthropic.
  *              AZURE_ANTHROPIC_API_KEY when set, else an Entra bearer token
  *              (ai.azure.com scope).
+ *   foundry    Foundry models (DeepSeek, Kimi, Grok), OpenAI-compatible Chat
+ *              Completions at FOUNDRY_OPENAI_BASE_URL with FOUNDRY_API_KEY,
+ *              the same endpoint and key as createProductionFoundryProvider.
  *
  * The runtime calls the token callback before each model request and caches
  * nothing; getBearerTokenProvider caches and refreshes.
  *
- * Foundry Chat Completions models are not wired on this path (PoC scope).
  */
 export const AZURE_PROVIDER = "azure";
 export const ANTHROPIC_PROVIDER = "anthropic";
+export const FOUNDRY_PROVIDER = "foundry";
 
 let cognitiveTokens: (() => Promise<string>) | undefined;
 let foundryTokens: (() => Promise<string>) | undefined;
@@ -72,6 +75,19 @@ function anthropicProvider(): NamedProviderConfig | undefined {
             return foundryTokens();
           },
         }),
+  };
+}
+
+function foundryProvider(): NamedProviderConfig | undefined {
+  const baseUrl = process.env.FOUNDRY_OPENAI_BASE_URL?.trim();
+  const apiKey = process.env.FOUNDRY_API_KEY;
+  if (!baseUrl || !apiKey) return undefined;
+  return {
+    name: FOUNDRY_PROVIDER,
+    type: "openai",
+    wireApi: "completions",
+    baseUrl,
+    apiKey,
   };
 }
 
@@ -129,7 +145,7 @@ export function buildCopilotInference(): {
   providers: NamedProviderConfig[];
   models: ProviderModelConfig[];
 } {
-  const providers = [azureProvider(), anthropicProvider()].filter(
+  const providers = [azureProvider(), anthropicProvider(), foundryProvider()].filter(
     (p): p is NamedProviderConfig => p !== undefined,
   );
   const names = new Set(providers.map((p) => p.name));

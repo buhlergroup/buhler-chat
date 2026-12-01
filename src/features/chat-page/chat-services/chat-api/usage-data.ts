@@ -97,7 +97,7 @@ export interface TokenCostArgs {
  *     + write x cacheWrite + output x output
  *
  * `cacheWritePerMillion` is absent on models that don't surcharge cache
- * writes (gpt-5.5 and older, and the Foundry models). For those the write
+ * writes (older OpenAI models, and the Foundry models). For those the write
  * token count is treated as zero, which leaves those tokens in the
  * uncached-input bucket at the normal input rate — that is exactly how the
  * provider bills them. GPT-5.6 and Anthropic both pull them out into a

@@ -106,7 +106,7 @@ import { loadThreadContext } from "../thread-context";
 import { buildSystemMessage } from "../prompt-builder";
 import { SUMMARY_REPLAY_PREFIX } from "../history-summary";
 import { CHARS_PER_TOKEN } from "../history-budget";
-import { MESSAGE_ATTRIBUTE } from "../../models";
+import { MESSAGE_ATTRIBUTE, withNormalizedSelectedModel } from "../../models";
 import type { ChatThreadModel, UserPrompt } from "../../models";
 
 // ---------------------------------------------------------------------------
@@ -127,7 +127,7 @@ function makeThread(overrides: Partial<ChatThreadModel> = {}): ChatThreadModel {
     name: "Test thread",
     type: "CHAT_THREAD",
     bookmarked: false,
-    selectedModel: "gpt-5.6-sol",
+    selectedModel: "gpt-6.2-sol",
     extension: [],
     attachedFiles: [],
     personaMessage: PERSONA,
@@ -303,6 +303,68 @@ describe("history.append-only.001 — plain turns only ever append", () => {
     expect(turnNPlus1[0]).toEqual(turnN[0]);
   });
 
+  it.each([
+    ["gpt-5.6-terra", "gpt-6.2-sol"],
+    ["claude-sonnet-5", "claude-sonnet-5-5"],
+  ])(
+    "keeps the system message byte-identical across two turns of a thread stored on retired %s",
+    async (retired, replacement) => {
+      const rows = persistedTurn("q", "a");
+      const stored = makeThread({ selectedModel: retired } as any);
+      const turnN = await buildModelInput(rows, "next", stored);
+      const turnNPlus1 = await buildModelInput(
+        [...rows, ...persistedTurn("next", "reply")],
+        "after that",
+        stored,
+      );
+      expect(turnNPlus1[0]).toEqual(turnN[0]);
+      expectExactPrefix(turnN, turnNPlus1);
+      // Retiring the model changes nothing in the system message: it is the
+      // same bytes a thread on the replacement model gets.
+      const onReplacement = await buildModelInput(
+        rows,
+        "next",
+        makeThread({ selectedModel: replacement } as any),
+      );
+      expect(turnN[0]).toEqual(onReplacement[0]);
+    },
+  );
+
+  it.each([
+    ["gpt-5.6-terra", "gpt-6.2-sol", "tail-message"],
+    ["claude-sonnet-5", "claude-sonnet-5-5", "developer-message"],
+  ] as const)(
+    "with documents: a thread stored on retired %s keeps a byte-identical system message and its replacement's hint placement",
+    async (retired, replacement, placement) => {
+      // The thread read maps the stored id (readChatThreadRow), as in production.
+      const stored = withNormalizedSelectedModel(makeThread({ selectedModel: retired } as any));
+      expect(stored.selectedModel).toBe(replacement);
+      mockFindDocuments.mockResolvedValue({
+        status: "OK",
+        response: [{ id: "d1", name: "manual.pdf" }],
+      });
+      const rows = persistedTurn("what does the manual say?", "Specifications.");
+      const turnN = await buildModelInput(rows, "next", stored);
+      const turnNPlus1 = await buildModelInput(
+        [...rows, ...persistedTurn("next", "reply")],
+        "after that",
+        stored,
+      );
+      expect(turnNPlus1[0]).toEqual(turnN[0]);
+      const onReplacement = await buildModelInput(
+        rows,
+        "next",
+        makeThread({ selectedModel: replacement } as any),
+      );
+      expect(turnN[0]).toEqual(onReplacement[0]);
+
+      mockEnsureThread.mockResolvedValue({ status: "OK", response: stored });
+      mockFindHistory.mockResolvedValue({ status: "OK", response: rows });
+      const ctx = await loadThreadContext(prompt("next"));
+      expect(ctx.documentHintPlacement).toBe(placement);
+    },
+  );
+
   it("does not trip on the 30-row boundary that used to slide", async () => {
     // 20 turns = 40 rows, well past the old TOP 30 cap. Under that cap the
     // oldest row left the window on every turn and this assertion failed.
@@ -436,7 +498,7 @@ describe("history.append-only.003 — an attached document does not move earlier
     mockFindDocuments.mockResolvedValue({ status: "OK", response: documents });
     mockEnsureThread.mockResolvedValue({
       status: "OK",
-      response: makeThread({ selectedModel: "claude-sonnet-5" } as any),
+      response: makeThread({ selectedModel: "claude-sonnet-5-5" } as any),
     });
     mockFindHistory.mockResolvedValue({ status: "OK", response: persistedTurn("q", "a") });
 
@@ -803,15 +865,17 @@ describe("history.append-only.007 — the compaction row never enters the histor
   });
 });
 
-describe("history.append-only.008 — the models added on 2026-09-23 only ever append", () => {
+describe("history.append-only.008 — every current model only ever appends", () => {
   // The loader branches on the thread's provider (the document-hint placement),
   // so each new model is walked through the same prefix check as the default.
   const documents = [{ id: "d1", name: "manual.pdf" }];
 
   it.each([
-    ["gpt-6-sol", "tail-message"],
+    ["gpt-6.2-sol", "tail-message"],
     ["gpt-6-luna", "tail-message"],
     ["claude-opus-5-5", "developer-message"],
+    ["claude-sonnet-5-5", "developer-message"],
+    ["Kimi-K3.1-Pro", "tail-message"],
   ] as const)(
     "%s: turn n is an exact prefix of turn n+1, with and without a tool turn",
     async (selectedModel, placementWithDocuments) => {

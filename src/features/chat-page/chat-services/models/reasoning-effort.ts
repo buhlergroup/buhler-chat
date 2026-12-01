@@ -41,7 +41,7 @@ export function getSupportedReasoningEfforts(
 
 /**
  * Parse REASONING_EFFORT_OVERRIDES. Shape: a JSON object of model id →
- * effort, e.g. {"gpt-5.6-terra":"high"}. Anything unparseable yields an empty
+ * effort, e.g. {"gpt-6.2-sol":"high"}. Anything unparseable yields an empty
  * map; individual bad entries are skipped. Never throws.
  */
 export function parseReasoningEffortOverrides(

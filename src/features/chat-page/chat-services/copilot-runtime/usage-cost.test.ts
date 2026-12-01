@@ -57,17 +57,17 @@ describe("turn usage per model (usage rows and metrics)", () => {
 
   it("prices a web_search call on GPT-6 Luna at GPT-6 Luna's price, not the chat model's", () => {
     const luna = MODEL_CONFIGS["gpt-6-luna"];
-    const chat = MODEL_CONFIGS["gpt-5.6-luna"];
+    const chat = MODEL_CONFIGS["gpt-6.2-sol"];
     const half = { inputTokens: 500_000, outputTokens: 500_000, cacheReadTokens: 0, cacheWriteTokens: 0, calls: 1 };
     const usage = {
       inputTokens: 1_000_000,
       outputTokens: 1_000_000,
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
-      byModel: { "openai/gpt-5.6-luna": half, "gpt-6-luna": half },
+      byModel: { "openai/gpt-6.2-sol": half, "gpt-6-luna": half },
     };
     const [main, tool] = turnUsageByModel(usage, chat, MODEL_CONFIGS);
-    expect(main.model).toBe("gpt-5.6-luna");
+    expect(main.model).toBe("gpt-6.2-sol");
     expect(main.costUsd).toBeCloseTo(0.5 * chat.pricing.inputPerMillion + 0.5 * chat.pricing.outputPerMillion, 10);
     expect(tool.model).toBe("gpt-6-luna");
     expect(tool.costUsd).toBeCloseTo(0.5 * luna.pricing.inputPerMillion + 0.5 * luna.pricing.outputPerMillion, 10);
