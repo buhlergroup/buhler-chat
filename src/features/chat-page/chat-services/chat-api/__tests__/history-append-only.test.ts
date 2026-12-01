@@ -106,7 +106,7 @@ import { loadThreadContext } from "../thread-context";
 import { buildSystemMessage } from "../prompt-builder";
 import { SUMMARY_REPLAY_PREFIX } from "../history-summary";
 import { CHARS_PER_TOKEN } from "../history-budget";
-import { MESSAGE_ATTRIBUTE } from "../../models";
+import { MESSAGE_ATTRIBUTE, withNormalizedSelectedModel } from "../../models";
 import type { ChatThreadModel, UserPrompt } from "../../models";
 
 // ---------------------------------------------------------------------------
@@ -327,6 +327,41 @@ describe("history.append-only.001 — plain turns only ever append", () => {
         makeThread({ selectedModel: replacement } as any),
       );
       expect(turnN[0]).toEqual(onReplacement[0]);
+    },
+  );
+
+  it.each([
+    ["gpt-5.6-terra", "gpt-6.2-sol", "tail-message"],
+    ["claude-sonnet-5", "claude-sonnet-5-5", "developer-message"],
+  ] as const)(
+    "with documents: a thread stored on retired %s keeps a byte-identical system message and its replacement's hint placement",
+    async (retired, replacement, placement) => {
+      // The thread read maps the stored id (readChatThreadRow), as in production.
+      const stored = withNormalizedSelectedModel(makeThread({ selectedModel: retired } as any));
+      expect(stored.selectedModel).toBe(replacement);
+      mockFindDocuments.mockResolvedValue({
+        status: "OK",
+        response: [{ id: "d1", name: "manual.pdf" }],
+      });
+      const rows = persistedTurn("what does the manual say?", "Specifications.");
+      const turnN = await buildModelInput(rows, "next", stored);
+      const turnNPlus1 = await buildModelInput(
+        [...rows, ...persistedTurn("next", "reply")],
+        "after that",
+        stored,
+      );
+      expect(turnNPlus1[0]).toEqual(turnN[0]);
+      const onReplacement = await buildModelInput(
+        rows,
+        "next",
+        makeThread({ selectedModel: replacement } as any),
+      );
+      expect(turnN[0]).toEqual(onReplacement[0]);
+
+      mockEnsureThread.mockResolvedValue({ status: "OK", response: stored });
+      mockFindHistory.mockResolvedValue({ status: "OK", response: rows });
+      const ctx = await loadThreadContext(prompt("next"));
+      expect(ctx.documentHintPlacement).toBe(placement);
     },
   );
 

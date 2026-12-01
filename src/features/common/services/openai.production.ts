@@ -57,9 +57,18 @@ export const createProductionOpenAIV1 = (): AzureOpenAI => {
   });
 };
 
+/**
+ * The client of the thread title call, on the deployment route
+ * (/openai/deployments/<name>). GPT-6 Luna when it is deployed here, else
+ * AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME. The /openai/v1 client cannot serve
+ * this call: the AzureOpenAI SDK rewrites /chat/completions to
+ * /deployments/<model>/chat/completions, which /openai/v1 answers with 404.
+ */
 export const createProductionOpenAIMini = (): AzureOpenAI => {
   const instanceName = process.env.AZURE_OPENAI_API_INSTANCE_NAME;
-  const deploymentName = process.env.AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME;
+  const deploymentName =
+    process.env.AZURE_OPENAI_API_GPT6_LUNA_DEPLOYMENT_NAME?.trim() ||
+    process.env.AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME;
   const apiVersion = "2025-01-01-preview";
   if (!instanceName || !deploymentName) {
     throw new Error("Azure OpenAI Mini endpoint config is not set, check environment variables.");

@@ -63,7 +63,6 @@ const EXPECTED: ReadonlyArray<[string, ChatModel]> = [
   ["o1", "gpt-6.2-sol"],
   ["o1-preview", "gpt-6.2-sol"],
   ["computer-use-preview", "gpt-6.2-sol"],
-  ["gpt-image-1", "gpt-6.2-sol"],
   // Claude Sonnet and Haiku -> Sonnet 5.5
   ["claude-sonnet-5", "claude-sonnet-5-5"],
   ["claude-sonnet-4-6", "claude-sonnet-5-5"],
@@ -139,7 +138,7 @@ describe("chat-page.unit.models.retirement-map — every retired id resolves to 
 });
 
 describe("chat-page.unit.models.retirement-effort — a stored effort stays valid on the target", () => {
-  it("maps an effort the target rejects to the nearest one it takes", () => {
+  it("maps an effort the target rejects to low", () => {
     // gpt-5.5 / gpt-5.6 threads could store "none"; GPT-6.2 Sol rejects it.
     expect(clampReasoningEffort(normalizeChatModelId("gpt-5.6-sol") as ChatModel, "none")).toBe("low");
     // "minimal" (GPT-5.4 and older) maps to "low" on GPT-6.2 Sol and Claude.
@@ -171,7 +170,7 @@ describe("chat-page.unit.models.new-models — Claude Sonnet 5.5 and Kimi K3.1 P
     expect(c.capabilities).toEqual(["vision", "webSearch"]);
   });
 
-  it("Kimi K3.1 Pro: foundry seam, azure on the Copilot path, Azure price, 1M context, no image input, not a hard-cap target", () => {
+  it("Kimi K3.1 Pro: foundry seam, Azure price, 1M context, no image input, not a hard-cap target", () => {
     const c = MODEL_CONFIGS["Kimi-K3.1-Pro"];
     expect(c.provider).toBe("foundry");
     expect(c.pricing).toMatchObject({
@@ -180,7 +179,6 @@ describe("chat-page.unit.models.new-models — Claude Sonnet 5.5 and Kimi K3.1 P
       cachedInputPerMillion: 0.23,
     });
     expect(c.contextWindow).toBe(1048576);
-    expect(c.copilotProvider).toBe("azure");
     expect(c.capabilities ?? []).not.toContain("vision");
     expect(c.hardCapEligible).toBeFalsy();
   });

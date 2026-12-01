@@ -150,12 +150,21 @@ describe("getDowngradeTargets — intentByClass", () => {
     expect(intentByClass.general).toBeUndefined();
   });
 
-  it("maps a retired intent target id to its replacement", () => {
+  it("drops a retired intent target id with one warning, not mapped (negative)", async () => {
+    const { logWarn } = await import("@/features/common/services/logger");
+    vi.mocked(logWarn).mockClear();
     process.env.DOWNGRADE_INTENT_CODING_MODEL = "gpt-5.6-luna";
     process.env.DOWNGRADE_INTENT_DEFAULT_MODEL = "Kimi-K2.6";
-    const { intentByClass } = getDowngradeTargets();
-    expect(intentByClass.coding).toBe("gpt-6-luna");
-    expect(intentByClass.translation).toBe("Kimi-K3.1-Pro");
+    const first = getDowngradeTargets().intentByClass;
+    const second = getDowngradeTargets().intentByClass;
+    expect(first.coding).toBeUndefined();
+    expect(first.translation).toBeUndefined();
+    expect(second.coding).toBeUndefined();
+    const retiredWarnings = vi
+      .mocked(logWarn)
+      .mock.calls.filter(([msg]) => String(msg).includes("retired model id"));
+    // One per setting, although getDowngradeTargets ran twice.
+    expect(retiredWarnings).toHaveLength(2);
   });
 
   it("drops an unknown intent target id", () => {

@@ -152,6 +152,8 @@ async function main() {
     history?: Parameters<typeof session.runCopilotTurn>[0]["priorHistory"];
     extraTools?: Record<string, unknown>;
     contextNote?: string;
+    /** As the route resolves it; default the model's own default. */
+    reasoningEffort?: string;
   }) {
     const toolset = { ...(await toolsetFor(args.threadId)), ...(args.extraTools ?? {}) } as Awaited<ReturnType<typeof toolsetFor>>;
     const abort = new AbortController();
@@ -161,7 +163,7 @@ async function main() {
       threadId: args.threadId,
       userKey: userKey(args.user),
       modelId: args.model,
-      reasoningEffort: MODEL_CONFIGS[args.model].defaultReasoningEffort,
+      reasoningEffort: args.reasoningEffort ?? MODEL_CONFIGS[args.model].defaultReasoningEffort,
       systemMessage: system,
       toolset,
       priorHistory: args.history ?? [],
@@ -855,6 +857,103 @@ compactions in thread F: ${JSON.stringify(session.liveSessionCompactions(threadF
     for (const [user, thread] of cleanup) {
       const removed = await files.removeThreadWorkspaceFiles(user, thread, "all", store);
       console.log(`  cleaned ${removed} blobs of ${thread}`);
+    }
+  }
+
+  // ── X: per-model check (plain turn, web_search, file create + edit) ──────
+  // SMOKE_ONLY=X SMOKE_X_MODELS=DeepSeek-V4-Pro,grok-4.3,... (default: every
+  // deployed Foundry model). SMOKE_X_MANY_TOOLS=<model> adds one turn with 35
+  // extra function tools on that model (the runtime turns on tool search above
+  // 30 tools for Claude).
+  if (section("X")) {
+    const xFiles = await import("@/features/chat-page/chat-services/copilot-runtime/workspace-files");
+    const { providerTools } = await import("@/features/chat-page/chat-services/copilot-runtime/provider-tools");
+    const { tool } = await import("ai");
+    const { z } = await import("zod");
+    const xModels = (process.env.SMOKE_X_MODELS?.split(",").map((m) => m.trim()).filter(Boolean) ??
+      Object.values(MODEL_CONFIGS)
+        .filter((c) => c.provider === "foundry" && c.deploymentName)
+        .map((c) => c.id)) as ChatModel[];
+    for (const model of xModels) {
+      const user = userKey(`xavier-${model}`);
+      const threadX = `smoke-x-${model.toLowerCase().replace(/[^a-z0-9]/g, "")}-${runId}`;
+      const { fs: xFs, store: xStore } = await xFiles.threadWorkspace(user, threadX);
+      const extra = providerTools({
+        fs: xFs,
+        threadId: threadX,
+        userKey: user,
+        toggles: { imageGeneration: false, webSearch: true, codeInterpreter: false },
+      });
+      // X0 starts the thread on a reasoning model, then X1 switches to the
+      // model under test. Every turn passes effort "low", as the route does.
+      await turn(`X0 start on gpt-6.2-sol (effort low)`, {
+        threadId: threadX,
+        user: `xavier-${model}`,
+        model: "gpt-6.2-sol" as ChatModel,
+        extraTools: extra,
+        reasoningEffort: "low",
+        prompt: "Without using any tool: reply with the single word hello.",
+      });
+      await turn(`X1 plain turn (switched, effort low passed)`, {
+        threadId: threadX,
+        user: `xavier-${model}`,
+        model,
+        extraTools: extra,
+        reasoningEffort: "low",
+        prompt: "Without using any tool: reply with the single word ready.",
+      });
+      console.log(`  tools offered to ${model}: ${(await session.liveSessionToolNames(threadX))?.join(", ")}`);
+      await turn(`X2 web_search`, {
+        threadId: threadX,
+        user: `xavier-${model}`,
+        model,
+        extraTools: extra,
+        reasoningEffort: "low",
+        prompt: "Use web_search once: what is the latest stable version of Node.js LTS? Answer in one sentence with one source link.",
+      });
+      await turn(`X3 create + edit a file`, {
+        threadId: threadX,
+        user: `xavier-${model}`,
+        model,
+        extraTools: extra,
+        reasoningEffort: "low",
+        prompt:
+          "Create the file /workspace/plan.txt with exactly the line: alpha-42. Then edit that file so the line reads: alpha-43. Then view the file and quote its content.",
+      });
+      const plan = await xFs.readFile("/workspace/plan.txt").catch((e: unknown) => `<${String(e)}>`);
+      console.log(`  /workspace/plan.txt now: ${JSON.stringify(String(plan).trim())}`);
+      await turn(`X3b create a file in a new folder`, {
+        threadId: threadX,
+        user: `xavier-${model}`,
+        model,
+        extraTools: extra,
+        reasoningEffort: "low",
+        prompt: "Create the file /workspace/notes/todo.txt with exactly the line: beta-1. Use one tool call; if it fails, report the error text and stop.",
+      });
+      const todo = await xFs.readFile("/workspace/notes/todo.txt").catch((e: unknown) => `<${String(e)}>`);
+      console.log(`  /workspace/notes/todo.txt now: ${JSON.stringify(String(todo).trim())}`);
+      const removedX = await xFiles.removeThreadWorkspaceFiles(user, threadX, "all", xStore);
+      console.log(`  cleaned ${removedX} blobs of ${threadX}`);
+    }
+    const manyToolsModel = process.env.SMOKE_X_MANY_TOOLS?.trim() as ChatModel | undefined;
+    if (manyToolsModel) {
+      const threadT = `smoke-xt-${runId}`;
+      const many: Record<string, unknown> = {};
+      for (let i = 1; i <= 35; i++) {
+        many[`lookup_part_${i}`] = tool({
+          description: `Look up the stock level of spare part group ${i}.`,
+          inputSchema: z.object({ partNumber: z.string() }),
+          execute: async ({ partNumber }) => ({ group: i, partNumber, stock: 40 + i }),
+        });
+      }
+      const r = await turn(`X4 agent with 35 extra tools`, {
+        threadId: threadT,
+        user: "xena",
+        model: manyToolsModel,
+        extraTools: many,
+        prompt: "Use the lookup tool for spare part group 17 with part number P-1700 and tell me the stock level.",
+      });
+      console.log(`  tools offered: ${(await session.liveSessionToolNames(threadT))?.length} (tool results: ${JSON.stringify(r.steps.flatMap((s) => s.toolResults.map((x) => x.toolName)))})`);
     }
   }
 

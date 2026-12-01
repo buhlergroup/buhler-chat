@@ -23,18 +23,13 @@ describe("copilotProviderFor", () => {
   });
 
   it("leaves other models on the AI SDK path", () => {
-    expect(copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, deploymentName: "d" })).toBeUndefined();
     expect(copilotProviderFor({ supportsResponsesAPI: false, deploymentName: "d" })).toBeUndefined();
     expect(copilotProviderFor({ supportsResponsesAPI: true })).toBeUndefined();
   });
 
-  it("serves a Foundry model with copilotProvider through that provider (Kimi K3.1 Pro)", () => {
-    expect(
-      copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, deploymentName: "d", copilotProvider: "azure" }),
-    ).toBe("azure");
+  it("serves Foundry models through the foundry provider (Chat Completions)", () => {
+    expect(copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, deploymentName: "d" })).toBe("foundry");
     // No deployment, no provider (negative).
-    expect(
-      copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, copilotProvider: "azure" }),
-    ).toBeUndefined();
+    expect(copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false })).toBeUndefined();
   });
 });

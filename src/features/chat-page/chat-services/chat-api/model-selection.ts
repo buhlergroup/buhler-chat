@@ -9,7 +9,7 @@ import "server-only";
  */
 
 import { userHashedId } from "@/features/auth-page/helpers";
-import { logError, logInfo } from "@/features/common/services/logger";
+import { logError, logInfo, logWarn } from "@/features/common/services/logger";
 import { CheckLimits } from "@/features/common/services/usage-service";
 import { CheckUserBudget } from "@/features/common/services/budget-service";
 import { getDowngradeTargets } from "@/features/common/services/downgrade-config";
@@ -239,10 +239,15 @@ export async function resolveModelAndLimits(
       // (e.g. Kimi): that deployment rejects the request.
       const turnHasImages = (payload.multimodalImages?.length ?? 0) > 0;
       const targetSeesImages = targetConfig?.capabilities?.includes("vision") ?? false;
+      // A "downgrade" that costs more is a misconfiguration, not a saving.
+      const targetCostsMore =
+        !!targetConfig && isPricierThan(targetConfig, modelConfig);
+      if (targetCostsMore && target) warnPricierIntentTarget(target, selectedModel);
       if (
         target &&
         targetConfig?.deploymentName &&
         target !== selectedModel &&
+        !targetCostsMore &&
         (!turnHasImages || targetSeesImages)
       ) {
         fallbackInfo = {
@@ -300,4 +305,25 @@ export async function resolveModelAndLimits(
     selectedModel,
     effectiveReasoningEffort: reasoningEffort,
   };
+}
+
+/** True when `a` costs more per token than `b` (output, or input, price). */
+function isPricierThan(a: ModelConfig, b: ModelConfig): boolean {
+  return (
+    a.pricing.outputPerMillion > b.pricing.outputPerMillion ||
+    a.pricing.inputPerMillion > b.pricing.inputPerMillion
+  );
+}
+
+const warnedPricierIntentTargets = new Set<string>();
+
+/** One warning per (target, model) pair, not one per turn. */
+function warnPricierIntentTarget(target: ChatModel, model: ChatModel): void {
+  const key = `${target}>${model}`;
+  if (warnedPricierIntentTargets.has(key)) return;
+  warnedPricierIntentTargets.add(key);
+  logWarn("Intent downgrade target costs more than the model; not applied", {
+    target,
+    model,
+  });
 }

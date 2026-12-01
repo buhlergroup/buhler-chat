@@ -19,7 +19,11 @@ vi.mock("@/features/common/services/openai", () => ({
   OpenAIV1ReasoningInstance: fakeClient("v1-reasoning"),
 }));
 
-import { ChatApiText, ChatApiTitleAndIntent } from "../chat-api-text";
+import { ChatApiTitleAndIntent } from "../chat-api-text";
+
+/** The body that goes on the wire: the request options carry the whole body. */
+const wireBody = (call = 0) =>
+  (mockCreate.mock.calls[call][1] as { body: Record<string, unknown> }).body;
 import { MODEL_CONFIGS } from "../../models";
 
 function reply(content: string) {
@@ -93,37 +97,32 @@ describe("ChatApiTitleAndIntent", () => {
   });
 });
 
-describe("ChatApiTitleAndIntent / ChatApiText — which model writes the title", () => {
-  it("uses GPT-6 Luna on the v1 client with reasoning effort none when it is deployed", async () => {
+describe("ChatApiTitleAndIntent — which model writes the title", () => {
+  it("sends reasoning effort none and 24h cache retention when GPT-6 Luna is deployed", async () => {
     (MODEL_CONFIGS["gpt-6-luna"] as { deploymentName?: string }).deploymentName = "luna-dep";
     mockCreate.mockResolvedValue(reply('{"title":"t","intent":"general"}'));
     await ChatApiTitleAndIntent("x");
-    expect(clientUsed).toHaveBeenCalledWith("v1");
-    expect(clientUsed).not.toHaveBeenCalledWith("mini");
-    const body = mockCreate.mock.calls[0][0] as Record<string, unknown>;
-    expect(body.model).toBe("luna-dep");
+    // The deployment-route client: the v1 client 404s on Chat Completions.
+    expect(clientUsed).toHaveBeenCalledWith("mini");
+    expect(clientUsed).not.toHaveBeenCalledWith("v1");
+    const body = wireBody();
+    expect(body.model).toBe("");
     expect(body.reasoning_effort).toBe("none");
     expect(body.prompt_cache_retention).toBe("24h");
+    // The SDK-typed parameters agree with the wire body on what they carry.
+    const params = mockCreate.mock.calls[0][0] as Record<string, unknown>;
+    expect(params).not.toHaveProperty("reasoning_effort");
+    expect(params.messages).toEqual(body.messages);
   });
 
-  it("falls back to the mini deployment client, with no model and no effort, when GPT-6 Luna is not deployed", async () => {
+  it("sends no effort to the mini deployment when GPT-6 Luna is not deployed", async () => {
     mockCreate.mockResolvedValue(reply('{"title":"t","intent":"general"}'));
     await ChatApiTitleAndIntent("x");
     expect(clientUsed).toHaveBeenCalledWith("mini");
     expect(clientUsed).not.toHaveBeenCalledWith("v1");
-    const body = mockCreate.mock.calls[0][0] as Record<string, unknown>;
+    const body = wireBody();
     expect(body.model).toBe("");
     expect(body).not.toHaveProperty("reasoning_effort");
     expect(body.prompt_cache_retention).toBe("24h");
-  });
-
-  it("routes ChatApiText the same way", async () => {
-    (MODEL_CONFIGS["gpt-6-luna"] as { deploymentName?: string }).deploymentName = "luna-dep";
-    mockCreate.mockResolvedValue(reply("hello"));
-    expect(await ChatApiText("x")).toBe("hello");
-    expect(clientUsed).toHaveBeenCalledWith("v1");
-    const body = mockCreate.mock.calls[0][0] as Record<string, unknown>;
-    expect(body.model).toBe("luna-dep");
-    expect(body.reasoning_effort).toBe("none");
   });
 });

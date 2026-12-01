@@ -33,9 +33,9 @@ export interface ModelPricing {
   /** UTC timestamp when these published price values were last verified. */
   priceLastCheckedUtc?: string;
   /**
-   * Price per 1M tokens WRITTEN into the prompt cache. GPT-6, GPT-5.6 and
-   * Anthropic all bill a cache write at 1.25x the uncached input rate; the earlier GPT
-   * generations and the Foundry models don't bill writes separately. Absence
+   * Price per 1M tokens WRITTEN into the prompt cache. GPT-6.2, GPT-6 and
+   * Anthropic all bill a cache write at 1.25x the uncached input rate; the
+   * Foundry models don't bill writes separately. Absence
    * therefore means "no write surcharge" and the write tokens are billed at
    * `inputPerMillion` like any other input (see computeTokenCostUsd).
    *
@@ -49,8 +49,9 @@ export interface ModelPricing {
 /**
  * Model generation ("family"). Gates provider features that are generation-
  * specific rather than per-model:
- *   - GPT-6 and GPT-5.6 accept the Responses-API `prompt_cache_options` block
- *     and bill cache writes; earlier generations reject it with HTTP 400.
+ *   - GPT-6.2 and GPT-6 accept the Responses-API `prompt_cache_options`
+ *     block and bill cache writes; older generations rejected it with
+ *     HTTP 400.
  *   - the persona prompt-cache-key strategy only applies to the generations
  *     in PERSONA_CACHE_KEY_FAMILIES, whose implicit cache matches partial
  *     prefixes.
@@ -72,8 +73,8 @@ export type ModelFamily =
 /**
  * Generations whose implicit prompt cache is shared by every request that
  * sends the same `prompt_cache_key`, so the persona cache-key strategy
- * (prompt-cache-key.ts) pays off for them. Measured on the dev deployments 2026-09-23, two requests with one key, the
- * same 5,200-token instructions and DIFFERENT user input: the second read
+ * (prompt-cache-key.ts) pays off for them. Measured on the dev deployments
+ * 2026-09-23, two requests with one key, the same 5,200-token instructions and DIFFERENT user input: the second read
  * 5,203 tokens from cache and wrote only the 23-token new tail, on both
  * gpt-6-sol and gpt-6-luna. GPT-6.2 uses the same implicit prompt cache
  * (implicit mode, 1.25x writes, 0.1x-or-less reads) and is included with it.
@@ -122,29 +123,23 @@ export interface ModelConfig {
   supportsComputerUse?: boolean;
   /** Optional override of the route's provider seam. Defaults to "azure". */
   provider?: ModelProvider;
-  /**
-   * The Copilot runtime provider for a model whose `provider` the Copilot
-   * path does not wire (a Foundry model). "azure" serves it through the Azure
-   * OpenAI Responses provider on the same resource, with `deploymentName` as
-   * the wire model. Set it only for a deployment measured to answer the
-   * Responses API with function tools and streaming.
-   */
-  copilotProvider?: "azure";
   /** Model generation. Absence means "unclassified" — see ModelFamily. */
   family?: ModelFamily;
   /**
    * True when the model accepts the Responses-API `prompt_cache_options`
-   * block (`{ mode, ttl }`). GPT-6 and GPT-5.6 do. gpt-5.5 and older answer
-   * HTTP 400 "prompt_cache_options is not supported on this model", so this
-   * capability is gated per model instead of being sent unconditionally.
+   * block (`{ mode, ttl }`). GPT-6.2 and GPT-6 do. Older generations
+   * answered HTTP 400 "prompt_cache_options is not supported on this model",
+   * so this capability is gated per model instead of being sent
+   * unconditionally.
    */
   promptCacheOptionsSupported?: boolean;
   deploymentName?: string;
   defaultReasoningEffort?: ReasoningEffort;
   /**
    * Effort levels this model's provider accepts. Only needed where they
-   * differ from DEFAULT_REASONING_EFFORT_LEVELS: GPT-5.6 adds "xhigh"/"max",
-   * both 5.6 and 5.5 add "none", and NEITHER accepts "minimal". Used to
+   * differ from DEFAULT_REASONING_EFFORT_LEVELS: GPT-6 adds "none",
+   * "xhigh" and "max", GPT-6.2 adds "xhigh" and "max", the Claude 5.5 models
+   * add "xhigh" and "max", and none of them accepts "minimal". Used to
    * validate the REASONING_EFFORT_OVERRIDES env map — sending a level a model
    * rejects is an HTTP 400 on every turn.
    *
@@ -154,12 +149,9 @@ export interface ModelConfig {
    * `resolveReasoningEffort` maps a stored or hand-sent one down to "low"
    * before the request is built. Verified on the dev deployments:
    *
-   *   gpt-5.5      400 Unsupported value: 'minimal' is not supported with the
-   *                'gpt-5.5-2026-04-24' model. Supported values are: 'none',
-   *                'low', 'medium', 'high', and 'xhigh'.
-   *   gpt-5.6-*    same, with 'max' additionally supported.
-   *   gpt-6-*      same as gpt-5.6 ('gpt-6-sol-2026-09-22' and
-   *                'gpt-6-luna-2026-09-22'; measured 2026-09-23).
+   *   gpt-6-luna   400 for 'minimal'; takes 'none', 'low', 'medium',
+   *                'high', 'xhigh' and 'max' ('gpt-6-luna-2026-09-22';
+   *                measured 2026-09-23).
    *   gpt-6.2-sol  400 Unsupported value: 'none' is not supported with the
    *                'gpt-6.2-sol-2026-11-17' model. Supported values are: 'low',
    *                'medium', 'high', 'xhigh', and 'max'. ('minimal' gives the
@@ -185,12 +177,12 @@ export interface ModelConfig {
    * letting that pass as a complete answer.
    *
    * The numbers, and why they differ:
-   *   32000  GPT-6.2, GPT-6, the 5.6 family and 5.5 — reasoning-heavy, and the models people
-   *          bring long-form work to. 16000 was measurably tight at high
-   *          effort.
+   *   32000  GPT-6.2 Sol and GPT-6 Luna — reasoning-heavy, and the models
+   *          people bring long-form work to. 16000 was measurably tight at
+   *          high effort.
    *   16000  Claude (thinking is adaptive, so the cap is the bill guardrail
-   *          rather than the thinking budget) and gpt-5.4.
-   *    8000  the small models, which are picked for speed and cost.
+   *          rather than the thinking budget).
+   *    8000  the Foundry models.
    *
    * `MAX_OUTPUT_TOKENS_OVERRIDES` overrides this per model per environment;
    * see models/max-output-tokens.ts. Absent here and unset there means no
@@ -250,7 +242,7 @@ export interface ModelConfig {
    * this model. Absent means the shared default in history-budget.ts
    * (256,000); `HISTORY_TOKEN_BUDGET` overrides both.
    *
-   * Not a context limit — the 5.6 family has ~1M tokens of context. It is a
+   * Not a context limit — the GPT-6 models have ~1M tokens of context. It is a
    * cost limit on the history that is re-sent every turn.
    *
    * NO MODEL SETS THIS TODAY. Every model currently takes the module default
@@ -271,7 +263,7 @@ export interface ModelConfig {
   /**
    * Input-token count above which the provider switches this model to a
    * separate, more expensive billing tier — NOT a context limit and not a
-   * failure mode. Azure bills GPT-5.6 input above 272k at a "long context"
+   * failure mode. Azure bills GPT-6 input above 272k at a "long context"
    * tier at 2x the normal rate (visible as the `LongCo*` meters); nothing
    * errors, the invoice just doubles for the whole request, cached tokens
    * included.
@@ -414,8 +406,7 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
   // Measured on the dev deployment 2026-12-01: the Responses API answers
   // HTTP 400 "does not support image inputs", so no "vision" although the
   // card lists image input. The deployment reasons on its own; no effort is
-  // sent. It also answers the Azure OpenAI Responses API (text, function
-  // tools, streaming), which is how the Copilot runtime serves it.
+  // sent.
   // Not a hard-cap target: its output price is above GPT-6.2 Sol's.
   "Kimi-K3.1-Pro": {
     id: "Kimi-K3.1-Pro",
@@ -434,7 +425,6 @@ export const MODEL_CONFIGS: Record<ChatModel, ModelConfig> = {
     family: "foundry",
     supportsReasoning: false,
     supportsResponsesAPI: false,
-    copilotProvider: "azure",
     deploymentName: process.env.FOUNDRY_KIMI_K31_PRO_DEPLOYMENT_NAME,
     pricing: { inputPerMillion: 2.30, outputPerMillion: 11.50, cachedInputPerMillion: 0.23, priceLastCheckedUtc: "2026-12-01T00:00:00Z" },
     contextWindow: 1048576,
@@ -621,7 +611,6 @@ export const LEGACY_MODEL_ALIASES: Readonly<Record<string, ChatModel>> = {
   "o1": "gpt-6.2-sol",
   "o1-preview": "gpt-6.2-sol",
   "computer-use-preview": "gpt-6.2-sol",
-  "gpt-image-1": "gpt-6.2-sol",
   // Claude Sonnet and Haiku
   "claude-sonnet-5": "claude-sonnet-5-5",
   "claude-sonnet-4-6": "claude-sonnet-5-5",
@@ -747,14 +736,12 @@ export const CODE_FALLBACK_DEFAULT_MODEL: ChatModel = "gpt-6-luna";
  */
 export function resolveCodeDefaultModel(): ChatModel {
   if (isDeployedModel(CODE_DEFAULT_MODEL)) return CODE_DEFAULT_MODEL;
-  for (const fallback of [CODE_FALLBACK_DEFAULT_MODEL]) {
-    if (isDeployedModel(fallback)) {
-      logError("Code default model has no deployment in this environment — using the fallback", {
-        codeDefault: CODE_DEFAULT_MODEL,
-        fallback,
-      });
-      return fallback;
-    }
+  if (isDeployedModel(CODE_FALLBACK_DEFAULT_MODEL)) {
+    logError("Code default model has no deployment in this environment — using the fallback", {
+      codeDefault: CODE_DEFAULT_MODEL,
+      fallback: CODE_FALLBACK_DEFAULT_MODEL,
+    });
+    return CODE_FALLBACK_DEFAULT_MODEL;
   }
   return CODE_DEFAULT_MODEL;
 }
@@ -1094,7 +1081,7 @@ export interface ThreadUsage {
    * Cache WRITE tokens of the most recent turn. Persisted alongside the reads
    * so the header's cache row survives a reload: without it a reloaded thread
    * showed reads and a "plain" figure that silently included the writes, which
-   * are the expensive ones (1.25x uncached input on GPT-5.6 and Claude).
+   * are the expensive ones (1.25x uncached input on GPT-6 and Claude).
    */
   lastCacheWriteTokens?: number;
 }
@@ -1189,8 +1176,9 @@ export type ReasoningEffort = "minimal" | "low" | "medium" | "high";
 
 /**
  * Effort levels a provider will actually accept. Superset of the four values
- * the picker offers: GPT-6 and GPT-5.6 also take "none" / "xhigh" / "max",
- * GPT-5.5 takes "none" / "xhigh", and Claude Opus 5.5 takes "xhigh" / "max". Kept separate from ReasoningEffort so widening what
+ * the picker offers: GPT-6 Luna also takes "none" / "xhigh" / "max", GPT-6.2
+ * Sol and the Claude 5.5 models take "xhigh" / "max". Kept separate from
+ * ReasoningEffort so widening what
  * a deployment may configure does not widen what the UI has to render.
  */
 export type ProviderReasoningEffort =

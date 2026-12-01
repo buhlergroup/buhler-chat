@@ -3,6 +3,8 @@ import { MODEL_CONFIGS, ChatModel, ModelConfig, DEFAULT_MODEL } from "@/features
 import { logError } from "@/features/common/services/logger";
 import { userHashedId } from "@/features/auth-page/helpers";
 import { CheckUserBudget } from "@/features/common/services/budget-service";
+import { copilotServesModel } from "@/features/chat-page/chat-services/copilot-runtime/runtime-flag";
+import { resolveAgentRuntimeForCurrentUser } from "@/features/chat-page/chat-services/copilot-runtime/runtime-selection";
 
 /**
  * API endpoint to get available models based on environment variables
@@ -12,9 +14,22 @@ export async function GET(request: NextRequest) {
   try {
     const availableModels: Record<string, ModelConfig> = {};
 
+    // On the Copilot runtime the chat route refuses a model the runtime
+    // cannot serve, so the picker does not offer it. Fails open to the AI
+    // SDK list: a runtime lookup error must not empty the picker.
+    let copilotRuntime = false;
+    try {
+      copilotRuntime = (await resolveAgentRuntimeForCurrentUser()) === "copilot";
+    } catch (err) {
+      logError("models route: runtime lookup failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     Object.entries(MODEL_CONFIGS).forEach(([modelId, config]) => {
       // Downgrade-only models (e.g. Foundry targets) are not user-selectable.
       if (config.hiddenFromPicker) return;
+      if (copilotRuntime && !copilotServesModel(config)) return;
       // Check if the deployment name environment variable is set and not empty
       if (config.deploymentName && config.deploymentName.trim() !== '') {
         availableModels[modelId] = config;

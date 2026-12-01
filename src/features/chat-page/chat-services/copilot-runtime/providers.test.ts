@@ -80,21 +80,43 @@ describe("buildCopilotInference", () => {
     const lowered = buildCopilotInference().models;
     expect(lowered.map((m) => m.maxPromptTokens)).toEqual(lowered.map(() => 100_000));
   });
-  it("serves Claude Sonnet 5.5 and Kimi K3.1 Pro on the Copilot path, not the other Foundry models", async () => {
+  it("serves Claude Sonnet 5.5 and the Foundry models on the Copilot path", async () => {
     vi.stubEnv("AZURE_OPENAI_API_INSTANCE_NAME", "example");
     vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
     vi.stubEnv("AZURE_ANTHROPIC_API_KEY", "test-key");
+    vi.stubEnv("FOUNDRY_OPENAI_BASE_URL", "https://foundry.example/openai/v1");
+    vi.stubEnv("FOUNDRY_API_KEY", "test-key");
     vi.stubEnv("AZURE_ANTHROPIC_SONNET55_DEPLOYMENT_NAME", "sonnet55");
     vi.stubEnv("FOUNDRY_KIMI_K31_PRO_DEPLOYMENT_NAME", "kimi31");
     vi.stubEnv("FOUNDRY_DEEPSEEK_DEPLOYMENT_NAME", "deepseek");
+    vi.stubEnv("FOUNDRY_GROK_DEPLOYMENT_NAME", "grok");
     vi.stubEnv("COPILOT_MAX_PROMPT_TOKENS", "");
     vi.resetModules();
     const { buildCopilotInference } = await import("./providers");
-    const models = Object.fromEntries(buildCopilotInference().models.map((m) => [m.id, m]));
+    const inference = buildCopilotInference();
+    expect(inference.providers.find((p) => p.name === "foundry")).toMatchObject({
+      type: "openai",
+      wireApi: "completions",
+      baseUrl: "https://foundry.example/openai/v1",
+    });
+    const models = Object.fromEntries(inference.models.map((m) => [m.id, m]));
     expect(models["claude-sonnet-5-5"]).toMatchObject({ provider: "anthropic", wireModel: "sonnet55" });
-    expect(models["Kimi-K3.1-Pro"]).toMatchObject({ provider: "azure", wireModel: "kimi31" });
+    expect(models["Kimi-K3.1-Pro"]).toMatchObject({ provider: "foundry", wireModel: "kimi31" });
     expect(models["Kimi-K3.1-Pro"].capabilities?.supports?.vision).toBe(false);
-    // DeepSeek has no Responses wiring: it stays on the AI SDK path (negative).
-    expect(models["DeepSeek-V4-Pro"]).toBeUndefined();
+    expect(models["DeepSeek-V4-Pro"]).toMatchObject({ provider: "foundry", wireModel: "deepseek" });
+    expect(models["grok-4.3"]).toMatchObject({ provider: "foundry", wireModel: "grok" });
+  });
+
+  it("leaves the Foundry models out when the Foundry endpoint is not configured (negative)", async () => {
+    vi.stubEnv("AZURE_OPENAI_API_INSTANCE_NAME", "example");
+    vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
+    vi.stubEnv("FOUNDRY_OPENAI_BASE_URL", "");
+    vi.stubEnv("FOUNDRY_API_KEY", "");
+    vi.stubEnv("FOUNDRY_DEEPSEEK_DEPLOYMENT_NAME", "deepseek");
+    vi.resetModules();
+    const { buildCopilotInference } = await import("./providers");
+    const inference = buildCopilotInference();
+    expect(inference.providers.map((p) => p.name)).not.toContain("foundry");
+    expect(inference.models.map((m) => m.id)).not.toContain("DeepSeek-V4-Pro");
   });
 });

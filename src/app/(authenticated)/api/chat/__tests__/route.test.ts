@@ -959,6 +959,32 @@ describe("/api/chat route (AI SDK v6)", () => {
     );
   });
 
+  it("refuses a model the Copilot runtime cannot serve instead of switching engine (api.unit.chat-route.copilot-refuse)", async () => {
+    const { streamText } = await import("ai");
+    const saved = { runtime: process.env.AGENT_RUNTIME, base: process.env.FOUNDRY_OPENAI_BASE_URL, key: process.env.FOUNDRY_API_KEY };
+    process.env.AGENT_RUNTIME = "copilot";
+    // No Foundry endpoint here, so the Copilot path has no provider for it.
+    delete process.env.FOUNDRY_OPENAI_BASE_URL;
+    delete process.env.FOUNDRY_API_KEY;
+    try {
+      mockResolveModelAndLimits.mockResolvedValue({
+        ...MODEL_RESULT,
+        modelConfig: { id: "DeepSeek-V4-Pro", name: "DeepSeek V4 Pro", provider: "foundry", deploymentName: "d", supportsReasoning: false, supportsResponsesAPI: false, pricing: undefined },
+        selectedModel: "DeepSeek-V4-Pro",
+      });
+      const res = await POST(makeRequest({ message: "hello", id: "t1" }));
+      expect(res.status).toBe(422);
+      expect(await res.text()).toContain("DeepSeek V4 Pro is not available");
+      expect(streamText).not.toHaveBeenCalled();
+      expect(mockPersistAssistant).not.toHaveBeenCalled();
+    } finally {
+      for (const [k, v] of [["AGENT_RUNTIME", saved.runtime], ["FOUNDRY_OPENAI_BASE_URL", saved.base], ["FOUNDRY_API_KEY", saved.key]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
   it("returns validation error before calling streamText when image is oversized", async () => {
     const { streamText } = await import("ai");
     const oversized = "data:image/png;base64," + "A".repeat(21 * 1024 * 1024);

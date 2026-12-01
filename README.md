@@ -130,7 +130,9 @@ Models appear in the picker only when their deployment environment variable is s
 AZURE_OPENAI_API_GPT62_SOL_DEPLOYMENT_NAME=gpt-6.2-sol
 AZURE_OPENAI_API_GPT6_LUNA_DEPLOYMENT_NAME=gpt-6-luna
 
-# Anthropic Claude (Azure /anthropic Messages API)
+# Anthropic Claude (Azure /anthropic Messages API). Deploy the "Hosted on
+# Anthropic" version (version 1): the "Hosted on Azure" version rejects server
+# tools (web search / fetch) and the tool search the Copilot runtime uses.
 AZURE_ANTHROPIC_OPUS55_DEPLOYMENT_NAME=claude-opus-5-5
 AZURE_ANTHROPIC_SONNET55_DEPLOYMENT_NAME=claude-sonnet-5-5
 

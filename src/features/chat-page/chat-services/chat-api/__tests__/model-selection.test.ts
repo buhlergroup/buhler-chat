@@ -321,6 +321,31 @@ describe("resolveModelAndLimits — intent-based downgrade", () => {
     expect(result.selectedModel).toBe(PINNED_MODEL);
   });
 
+  it("does not 'downgrade' to an intent target that costs more than the model (negative)", async () => {
+    const { logWarn } = await import("@/features/common/services/logger");
+    vi.mocked(logWarn).mockClear();
+    const savedPremium = (MODEL_CONFIGS[PREMIUM] as any).deploymentName;
+    (MODEL_CONFIGS[PREMIUM] as any).deploymentName = "premium-test";
+    try {
+      mockGetDowngradeTargets.mockReturnValue({
+        hardCapSet: [],
+        intentByClass: { coding: PREMIUM },
+      });
+      const thread = makeThread({ selectedModel: DEFAULT_MODEL, intent: "coding" });
+      const first = await resolveModelAndLimits({}, thread);
+      await resolveModelAndLimits({}, thread);
+      expect(first.fallbackInfo.fellBack).toBe(false);
+      expect(first.selectedModel).toBe(DEFAULT_MODEL);
+      const warnings = vi
+        .mocked(logWarn)
+        .mock.calls.filter(([msg]) => String(msg).includes("costs more"));
+      // One warning, although two turns ran.
+      expect(warnings).toHaveLength(1);
+    } finally {
+      (MODEL_CONFIGS[PREMIUM] as any).deploymentName = savedPremium;
+    }
+  });
+
   it("RESPECTS an explicit pick (no intent downgrade when payload.selectedModel set)", async () => {
     mockGetDowngradeTargets.mockReturnValue({
       hardCapSet: [],
@@ -417,28 +442,28 @@ describe("resolveModelAndLimits — cap downgrade respects vision capability", (
 });
 
 describe("resolveModelAndLimits — intent downgrade respects vision capability", () => {
-  let savedGrok: string | undefined;
+  let savedTarget: string | undefined;
   let savedDefault: string | undefined;
   beforeEach(() => {
-    savedGrok = (MODEL_CONFIGS["grok-4.3"] as any).deploymentName;
+    savedTarget = (MODEL_CONFIGS["DeepSeek-V4-Pro"] as any).deploymentName;
     savedDefault = (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName;
-    (MODEL_CONFIGS["grok-4.3"] as any).deploymentName = "grok-test";
+    (MODEL_CONFIGS["DeepSeek-V4-Pro"] as any).deploymentName = "target-test";
     // The image turn stays on the default model, which then needs a deployment.
     (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName = "default-test";
     mockGetDowngradeTargets.mockReturnValue({
       hardCapSet: [],
-      intentByClass: { translation: "grok-4.3" },
+      intentByClass: { translation: "DeepSeek-V4-Pro" },
     });
   });
   afterEach(() => {
-    (MODEL_CONFIGS["grok-4.3"] as any).deploymentName = savedGrok;
+    (MODEL_CONFIGS["DeepSeek-V4-Pro"] as any).deploymentName = savedTarget;
     (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName = savedDefault;
   });
 
   it("routes a TEXT turn to the intent target without vision", async () => {
     const thread = makeThread({ selectedModel: DEFAULT_MODEL, intent: "translation" });
     const result = await resolveModelAndLimits({}, thread);
-    expect(result.selectedModel).toBe("grok-4.3");
+    expect(result.selectedModel).toBe("DeepSeek-V4-Pro");
   });
 
   it("keeps an IMAGE turn on its model when the intent target has no vision", async () => {

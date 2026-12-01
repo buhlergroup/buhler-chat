@@ -339,9 +339,25 @@ function searchFamily(modelId: ChatModel): SearchToolFamily {
   return config && copilotProviderFor(config) === "anthropic" ? "claude" : "gpt";
 }
 
-/** Built-in file tools of a model family plus our search tools (what `general` gets). */
-function workspaceToolNames(family: SearchToolFamily): { all: string[]; readOnly: string[] } {
-  const files = family === "claude" ? ["view", "create", "edit"] : ["view", "apply_patch"];
+/**
+ * The runtime's built-in file tools for a model: `apply_patch` for a model on
+ * the Responses API (the azure provider), `create` / `edit` for every other
+ * provider. Measured on the dev deployments 2026-12-01: the Chat Completions
+ * (foundry) models get create / edit, like Claude, not apply_patch.
+ */
+export function builtinFileToolNames(modelId: ChatModel): string[] {
+  const config = MODEL_CONFIGS[modelId];
+  return config && copilotProviderFor(config) === "azure"
+    ? ["view", "apply_patch"]
+    : ["view", "create", "edit"];
+}
+
+/** Built-in file tools of the model plus our search tools (what `general` gets). */
+function workspaceToolNames(
+  modelId: ChatModel,
+  family: SearchToolFamily,
+): { all: string[]; readOnly: string[] } {
+  const files = builtinFileToolNames(modelId);
   const search = [...SEARCH_TOOLS_BY_FAMILY[family]];
   return { all: [...files, ...search], readOnly: ["view", ...search] };
 }
@@ -434,7 +450,7 @@ export const isModelNotRegisteredError = (err: unknown): boolean =>
   /not registered|unknown model|model .* not (?:found|available)/i.test(err instanceof Error ? err.message : String(err));
 
 function planFor(input: CopilotTurnInput, family: SearchToolFamily): SubAgentPlan {
-  const names = workspaceToolNames(family);
+  const names = workspaceToolNames(input.modelId, family);
   return buildSubAgentPlan(input.subAgents ?? { personas: [] }, {
     appToolNames: Object.keys(input.toolset),
     workspaceToolNames: names.all,
@@ -643,7 +659,24 @@ async function openSession(
  * Throws TurnLimitError (429) when the user or the process runs too many
  * turns, ThreadBusyError (409) when the thread is busy.
  */
-export async function runCopilotTurn(input: CopilotTurnInput): Promise<CopilotTurnHandle> {
+/**
+ * The effort the session may send for a model: none for a model that does
+ * not reason. The route resolves an effort for every turn ("low" at the
+ * least), and a Chat Completions model such as Kimi K3.1 Pro answers HTTP 400
+ * "Unsupported parameter: 'reasoning.effort'" when it gets one.
+ */
+export function copilotReasoningEffort(
+  modelId: ChatModel,
+  effort: string | undefined,
+): string | undefined {
+  return MODEL_CONFIGS[modelId]?.supportsReasoning ? effort : undefined;
+}
+
+export async function runCopilotTurn(rawInput: CopilotTurnInput): Promise<CopilotTurnHandle> {
+  const input: CopilotTurnInput = {
+    ...rawInput,
+    reasoningEffort: copilotReasoningEffort(rawInput.modelId, rawInput.reasoningEffort),
+  };
   const releaseSlot = limiter.acquire(input.userKey);
   // One session per thread across instances: hold the thread's Blob lease
   // for the whole turn (thread-lease.ts).
@@ -719,13 +752,27 @@ async function runTurnInSession(input: CopilotTurnInput): Promise<CopilotTurnHan
     const selectionId = copilotModelSelectionId(input.modelId);
     if (selectionId !== live.selectionId || input.reasoningEffort !== live.reasoningEffort) {
       const effort = input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : undefined;
+      // setModel without an effort may keep the session's earlier one, and a
+      // model that does not reason rejects any effort. Dropping the effort
+      // therefore reopens the session from its Blob state, created with none.
+      const droppingEffort = !!live.reasoningEffort && !input.reasoningEffort;
       try {
+        if (droppingEffort) {
+          throw Object.assign(new Error("drop the reasoning effort"), { reopen: true });
+        }
         await live.session.setModel(selectionId, effort);
       } catch (err) {
-        if (!isModelNotRegisteredError(err)) throw err;
-        // The session's model list is older than the deployment: reopen it
-        // from its Blob state with the current list (once), on this model.
-        logWarn("copilot-runtime: model not registered in the session, reopening it", { threadId: input.threadId, model: selectionId });
+        const reopen = (err as { reopen?: boolean }).reopen === true;
+        if (!reopen && !isModelNotRegisteredError(err)) throw err;
+        // The session's model list is older than the deployment, or its
+        // effort must go: reopen it from its Blob state with the current
+        // list (once), on this model.
+        logWarn(
+          reopen
+            ? "copilot-runtime: model takes no reasoning effort, reopening the session without one"
+            : "copilot-runtime: model not registered in the session, reopening it",
+          { threadId: input.threadId, model: selectionId },
+        );
         live.busy = false;
         await dropSession(`thread-${input.threadId}`, live);
         ({ live, mode, seeded } = await openSession(input, plan));

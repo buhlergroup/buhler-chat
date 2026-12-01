@@ -3,6 +3,7 @@ import "server-only";
 import {
   ChatModel,
   ChatIntent,
+  LEGACY_MODEL_ALIASES,
   MODEL_CONFIGS,
   normalizeChatModelId,
 } from "@/features/chat-page/chat-services/models";
@@ -56,16 +57,37 @@ function isDeployed(id: ChatModel): boolean {
   return !!MODEL_CONFIGS[id]?.deploymentName;
 }
 
+/** Settings already warned about, so a bad value logs once, not every turn. */
+const warnedRetiredTargets = new Set<string>();
+
 /**
  * Resolve a single configured target id (env value) to a deployed ChatModel,
  * or undefined if unset/unknown/undeployed (logging the reason).
+ *
+ * `mapRetired`: a hard-cap entry that names a retired model keeps its
+ * intent (the replacement is cheap too). An intent target does NOT: a
+ * retired id is dropped with one warning, because its replacement may cost
+ * more than the model the turn would have run on.
  */
 function resolveConfiguredTarget(
   envVar: string,
   raw: string | undefined,
+  { mapRetired }: { mapRetired: boolean },
 ): ChatModel | undefined {
-  // A setting that still names a retired model keeps its intent.
-  const id = normalizeChatModelId(raw?.trim());
+  const trimmed = raw?.trim();
+  if (
+    !mapRetired &&
+    trimmed &&
+    Object.prototype.hasOwnProperty.call(LEGACY_MODEL_ALIASES, trimmed)
+  ) {
+    const key = `${envVar}=${trimmed}`;
+    if (!warnedRetiredTargets.has(key)) {
+      warnedRetiredTargets.add(key);
+      logWarn("downgrade-config: ignoring a retired model id", { envVar, id: trimmed });
+    }
+    return undefined;
+  }
+  const id = mapRetired ? normalizeChatModelId(trimmed) : trimmed;
   if (!id) return undefined;
   if (!isValidModel(id)) {
     logWarn("downgrade-config: ignoring unknown model id", { envVar, id });
@@ -105,7 +127,7 @@ export function getDowngradeTargets(): DowngradeTargets {
   if (allowList && allowList.length > 0) {
     const ordered: ChatModel[] = [];
     for (const raw of allowList) {
-      const id = resolveConfiguredTarget("DOWNGRADE_HARDCAP_MODELS", raw);
+      const id = resolveConfiguredTarget("DOWNGRADE_HARDCAP_MODELS", raw, { mapRetired: true });
       // Only keep ids that are also genuinely eligible; ops shouldn't be able
       // to designate a non-eligible model as a cap target by env alone.
       if (id && MODEL_CONFIGS[id].hardCapEligible && !ordered.includes(id)) {
@@ -119,6 +141,7 @@ export function getDowngradeTargets(): DowngradeTargets {
   const codingTarget = resolveConfiguredTarget(
     "DOWNGRADE_INTENT_CODING_MODEL",
     process.env.DOWNGRADE_INTENT_CODING_MODEL,
+    { mapRetired: false },
   );
   if (codingTarget) intentByClass.coding = codingTarget;
 
@@ -127,6 +150,7 @@ export function getDowngradeTargets(): DowngradeTargets {
   const defaultTarget = resolveConfiguredTarget(
     "DOWNGRADE_INTENT_DEFAULT_MODEL",
     process.env.DOWNGRADE_INTENT_DEFAULT_MODEL,
+    { mapRetired: false },
   );
   if (defaultTarget) {
     intentByClass.translation = defaultTarget;
