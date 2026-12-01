@@ -106,7 +106,7 @@ describe("chat-page.unit.components.001 — ModelSelector", () => {
     mockGetModelAvailability.mockResolvedValue({
       availableModels: MODEL_CONFIGS,
       disabledModels: {
-        "gpt-5.5": {
+        "claude-opus-5-5": {
           reason: "Daily cost budget reached — only low-cost models are available until it resets.",
         },
       },
@@ -114,7 +114,7 @@ describe("chat-page.unit.components.001 — ModelSelector", () => {
 
     render(
       <ModelSelector
-        selectedModel={"gpt-5.4-mini" as any}
+        selectedModel={"gpt-6-luna" as any}
         onModelChange={onModelChange}
       />
     );
@@ -124,8 +124,8 @@ describe("chat-page.unit.components.001 — ModelSelector", () => {
     );
     await userEvent.click(screen.getByRole("button"));
 
-    // gpt-5.5 is disabled (over budget) — clicking it must be a no-op.
-    await userEvent.click(screen.getByText("GPT-5.5"));
+    // Claude Opus 5.5 is disabled (over budget) — clicking it must be a no-op.
+    await userEvent.click(screen.getByText("Claude Opus 5.5"));
     expect(onModelChange).not.toHaveBeenCalled();
   });
 
@@ -252,7 +252,7 @@ describe("chat-page.unit.components.001 — ModelSelector", () => {
     mockGetModelAvailability.mockResolvedValue({
       availableModels: MODEL_CONFIGS,
       disabledModels: {
-        "gpt-5.5": {
+        "claude-opus-5-5": {
           reason: "Daily cost budget reached — only low-cost models are available until it resets.",
         },
       },
@@ -260,7 +260,7 @@ describe("chat-page.unit.components.001 — ModelSelector", () => {
 
     render(
       <ModelSelector
-        selectedModel={"gpt-5.4-mini" as any}
+        selectedModel={"gpt-6-luna" as any}
         onModelChange={onModelChange}
       />
     );

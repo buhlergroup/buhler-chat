@@ -4,6 +4,7 @@ import {
   ChatModel,
   ChatIntent,
   MODEL_CONFIGS,
+  normalizeChatModelId,
 } from "@/features/chat-page/chat-services/models";
 import { logWarn } from "./logger";
 
@@ -63,7 +64,8 @@ function resolveConfiguredTarget(
   envVar: string,
   raw: string | undefined,
 ): ChatModel | undefined {
-  const id = raw?.trim();
+  // A setting that still names a retired model keeps its intent.
+  const id = normalizeChatModelId(raw?.trim());
   if (!id) return undefined;
   if (!isValidModel(id)) {
     logWarn("downgrade-config: ignoring unknown model id", { envVar, id });
@@ -81,9 +83,8 @@ export function getDowngradeTargets(): DowngradeTargets {
   let hardCapSet = (Object.keys(MODEL_CONFIGS) as ChatModel[])
     .filter((id) => MODEL_CONFIGS[id].hardCapEligible && isDeployed(id))
     // Cheapest-first by output price, then by input price, then by model id.
-    // Output price alone leaves ties (gpt-5.6-luna and DeepSeek-V4-Pro are both
-    // 1.20/1M output; gpt-6-luna, the fallback model, is cheapest at 0.50),
-    // and a tie under Array.prototype.sort resolves by
+    // Output price alone can leave ties (two models with the same output
+    // price), and a tie under Array.prototype.sort resolves by
     // MODEL_CONFIGS declaration order — so which model a capped user landed on
     // depended on the order of an object literal. The extra keys make the
     // ordering a property of the prices, not of the file.

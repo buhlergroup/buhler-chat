@@ -316,7 +316,7 @@ async function main() {
   const { MODEL_CONFIGS } = await import("@/features/chat-page/chat-services/models");
   const { FakeBlobStore } = await import("@/features/chat-page/chat-services/copilot-runtime/fake-blob-store.test-helper");
   type ChatModel = keyof typeof MODEL_CONFIGS;
-  const model = (process.env.LOAD_MODEL ?? "gpt-5.6-luna") as ChatModel;
+  const model = (process.env.LOAD_MODEL ?? "gpt-6-luna") as ChatModel;
   const runId = Date.now().toString(36);
   const phases = (process.env.LOAD_PHASES ?? "memory,cpu,idle,guard,resume").split(",").map((p) => p.trim());
   const steps = (process.env.LOAD_STEPS ?? "0,1,25,50,100,200,400").split(",").map(Number);

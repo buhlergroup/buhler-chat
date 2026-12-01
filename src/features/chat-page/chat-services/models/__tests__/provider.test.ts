@@ -24,24 +24,24 @@ describe("resolveAzureModel — DI seam", () => {
   });
 
   it("returns a model whose modelId matches the deployment name from MODEL_CONFIGS", () => {
-    const modelId: ChatModel = "gpt-5.5";
+    const modelId: ChatModel = "gpt-6.2-sol";
     const expectedDeployment = MODEL_CONFIGS[modelId].deploymentName;
 
     // deploymentName comes from an env var; in unit-test context it is
     // undefined unless set. We set it explicitly so the test is hermetic.
-    process.env.AZURE_OPENAI_API_GPT55_DEPLOYMENT_NAME = "gpt-55-test-deploy";
+    process.env.AZURE_OPENAI_API_GPT62_SOL_DEPLOYMENT_NAME = "gpt-62-test-deploy";
     // Re-read the config value after env is set (config is built at module
     // load so we read the same reference, but deploymentName was already
     // captured as undefined — patch it directly for the test).
-    (MODEL_CONFIGS[modelId] as any).deploymentName = "gpt-55-test-deploy";
+    (MODEL_CONFIGS[modelId] as any).deploymentName = "gpt-62-test-deploy";
 
     const result = resolveAzureModel(modelId);
 
-    expect(result.modelId).toBe("gpt-55-test-deploy");
+    expect(result.modelId).toBe("gpt-62-test-deploy");
   });
 
   it("throws when no deploymentName is configured for the model", () => {
-    const modelId: ChatModel = "gpt-5.5";
+    const modelId: ChatModel = "gpt-6.2-sol";
     // Remove deployment name to simulate missing env var.
     (MODEL_CONFIGS[modelId] as any).deploymentName = undefined;
 
@@ -68,7 +68,7 @@ describe("resolveFoundryModel — DI seam", () => {
   });
 
   it("throws when no deploymentName is configured for the Foundry model", () => {
-    const modelId: ChatModel = "Kimi-K2.6";
+    const modelId: ChatModel = "Kimi-K3.1-Pro";
     (MODEL_CONFIGS[modelId] as any).deploymentName = undefined;
 
     expect(() => resolveFoundryModel(modelId)).toThrow(/no deploymentName/);
@@ -85,16 +85,16 @@ describe("resolveAnthropicModel — DI seam", () => {
   });
 
   it("returns a model whose modelId matches the Anthropic deployment name", () => {
-    const modelId: ChatModel = "claude-opus-4-8";
-    (MODEL_CONFIGS[modelId] as any).deploymentName = "claude-opus-4-8";
+    const modelId: ChatModel = "claude-opus-5-5";
+    (MODEL_CONFIGS[modelId] as any).deploymentName = "claude-opus-5-5";
 
     const result = resolveAnthropicModel(modelId) as any;
 
-    expect(result.modelId).toBe("claude-opus-4-8");
+    expect(result.modelId).toBe("claude-opus-5-5");
   });
 
   it("throws when no deploymentName is configured for the Anthropic model", () => {
-    const modelId: ChatModel = "claude-sonnet-5";
+    const modelId: ChatModel = "claude-sonnet-5-5";
     (MODEL_CONFIGS[modelId] as any).deploymentName = undefined;
 
     expect(() => resolveAnthropicModel(modelId)).toThrow(/no deploymentName/);

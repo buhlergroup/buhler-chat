@@ -114,7 +114,7 @@ const FAKE_PERSONA = {
   type: "PERSONA" as const,
   createdAt: new Date(),
   personaDocumentIds: [],
-  selectedModel: "gpt-5.4-mini",
+  selectedModel: "gpt-6-luna",
   subAgentIds: [],
   defaultTools: {},
 };
@@ -164,7 +164,7 @@ describe("callSubAgentTool – execute", () => {
       { abortSignal: undefined }
     );
 
-    expect(mockResolveAzureModel).toHaveBeenCalledWith("gpt-5.4-mini");
+    expect(mockResolveAzureModel).toHaveBeenCalledWith("gpt-6-luna");
     expect(mockGenerateText).toHaveBeenCalledWith(
       expect.objectContaining({
         instructions: FAKE_PERSONA.personaMessage,
@@ -180,9 +180,9 @@ describe("callSubAgentTool – execute", () => {
       { abortSignal: undefined }
     );
 
-    // FAKE_PERSONA runs on gpt-5.4-mini, whose configured cap is 8000.
+    // FAKE_PERSONA runs on gpt-6-luna, whose configured cap is 32000.
     expect(mockGenerateText).toHaveBeenCalledWith(
-      expect.objectContaining({ maxOutputTokens: 8000 })
+      expect.objectContaining({ maxOutputTokens: 32000 })
     );
   });
 
@@ -205,14 +205,14 @@ describe("callSubAgentTool – execute", () => {
     expect(openai.promptCacheKey).toBe(expectedKey);
     expect(expectedKey.length).toBeLessThanOrEqual(PROMPT_CACHE_KEY_MAX_LENGTH);
     expect(openai.store).toBe(false);
-    // gpt-5.4-mini is supportsReasoning:false → no effort keys are sent.
+    // gpt-6-luna is supportsReasoning:false → no effort keys are sent.
     expect(openai.reasoningEffort).toBeUndefined();
   });
 
-  it("sends promptCacheOptions for a GPT-5.6 sub-agent and a reasoning effort", async () => {
+  it("sends promptCacheOptions for a GPT-6.2 Sol sub-agent and a reasoning effort", async () => {
     mockFindPersonaByID.mockResolvedValue({
       status: "OK",
-      response: { ...FAKE_PERSONA, selectedModel: "gpt-5.6-sol" },
+      response: { ...FAKE_PERSONA, selectedModel: "gpt-6.2-sol" },
     });
 
     const t = callSubAgentTool(makeCtx());
@@ -230,24 +230,44 @@ describe("callSubAgentTool – execute", () => {
     expect(openai.store).toBe(false);
   });
 
-  it("resolves a Claude persona through the anthropic seam, not the Azure one", async () => {
+  it("an agent pinned to a retired Claude model still answers, on its replacement, through the anthropic seam", async () => {
     mockFindPersonaByID.mockResolvedValue({
       status: "OK",
       response: { ...FAKE_PERSONA, selectedModel: "claude-sonnet-5" },
     });
 
     const t = callSubAgentTool(makeCtx());
-    await (t as any).execute(
+    const result = await (t as any).execute(
       { agent_id: "agent-1", task: "Do something" },
       { abortSignal: undefined }
     );
 
-    expect(mockResolveAnthropicModel).toHaveBeenCalledWith("claude-sonnet-5");
+    expect(mockResolveAnthropicModel).toHaveBeenCalledWith("claude-sonnet-5-5");
     expect(mockResolveAzureModel).not.toHaveBeenCalled();
+    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+    expect(result.response).toBe("Finance answer.");
     const options = mockGenerateText.mock.calls[0][0] as {
       providerOptions?: Record<string, unknown>;
     };
     expect(options.providerOptions).toHaveProperty("anthropic");
+  });
+
+  it("an agent pinned to a retired OpenAI model still answers, on its replacement", async () => {
+    mockFindPersonaByID.mockResolvedValue({
+      status: "OK",
+      response: { ...FAKE_PERSONA, selectedModel: "gpt-5.4-mini" },
+    });
+
+    const t = callSubAgentTool(makeCtx());
+    const result = await (t as any).execute(
+      { agent_id: "agent-1", task: "Do something" },
+      { abortSignal: undefined }
+    );
+
+    // gpt-5.4-mini is in the small tier, so it maps to GPT-6 Luna.
+    expect(mockResolveAzureModel).toHaveBeenCalledWith("gpt-6-luna");
+    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+    expect(result.response).toBe("Finance answer.");
   });
 
   it("passes abortSignal to generateText", async () => {

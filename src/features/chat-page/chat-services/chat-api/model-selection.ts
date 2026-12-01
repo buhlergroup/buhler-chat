@@ -91,7 +91,7 @@ function pickHardCapTarget(opts: {
   // The cheapest hard-cap target (Foundry DeepSeek) is text-only, so routing an
   // image turn there fails the request. Gating to vision-capable models means
   // an image turn downgrades to the cheapest model that can actually see it
-  // (e.g. gpt-5.6-luna, not DeepSeek or Kimi). If none qualify we return undefined and
+  // (e.g. gpt-6-luna, not DeepSeek or Kimi). If none qualify we return undefined and
   // the caller fails safe (no downgrade) rather than break the turn.
   const candidates = opts.requireVision
     ? hardCapSet.filter((id) => MODEL_CONFIGS[id].capabilities?.includes("vision"))
@@ -202,7 +202,7 @@ export async function resolveModelAndLimits(
       if (limitCheck.exceeded && limitCheck.fallbackModel) {
         // The configured fallback (gpt-6-luna) may have no deployment in this
         // environment; then the next deployed entry of FALLBACK_MODEL_CHAIN
-        // serves (gpt-5.6-luna), and with none the turn stays put.
+        // serves, and with none the turn stays put.
         const target = resolveDeployedFallbackModel(
           limitCheck.fallbackModel,
           selectedModel,

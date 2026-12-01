@@ -50,17 +50,23 @@ vi.mock("@/features/common/services/logger", () => ({
 const { modelTable } = vi.hoisted(() => ({
   modelTable: {} as Record<string, Record<string, unknown>>,
 }));
-vi.mock("../models", () => ({ MODEL_CONFIGS: modelTable }));
+// The retired-id mapping is the real one (LEGACY_MODEL_ALIASES); only the
+// table is replaced.
+vi.mock("../models", async () => {
+  const actual = await vi.importActual<typeof import("../models")>("../models");
+  return {
+    MODEL_CONFIGS: modelTable,
+    normalizeChatModelId: actual.normalizeChatModelId,
+  };
+});
 
 const DEFAULT_MODEL_TABLE: Record<string, Record<string, unknown>> = {
-  "gpt-5.6-sol": { id: "gpt-5.6-sol", deploymentName: "sol-dep" },
-  "gpt-5.6-terra": { id: "gpt-5.6-terra", deploymentName: "terra-dep" },
-  "gpt-5.6-luna": { id: "gpt-5.6-luna", deploymentName: "luna-dep" },
-  "gpt-6-luna": { id: "gpt-6-luna", deploymentName: "gpt6-luna-dep" },
+  "gpt-6.2-sol": { id: "gpt-6.2-sol", deploymentName: "sol-dep" },
+  "gpt-6-luna": { id: "gpt-6-luna", deploymentName: "luna-dep" },
   // In the table, but not deployed in this environment.
-  "gpt-5.5": { id: "gpt-5.5" },
-  "claude-sonnet-5": {
-    id: "claude-sonnet-5",
+  "claude-opus-5-5": { id: "claude-opus-5-5", provider: "anthropic" },
+  "claude-sonnet-5-5": {
+    id: "claude-sonnet-5-5",
     provider: "anthropic",
     deploymentName: "claude-dep",
   },
@@ -121,9 +127,6 @@ const ENV_KEYS = [
   "HISTORY_SUMMARY_ENABLED",
   "HISTORY_SUMMARY_DEPLOYMENT_NAME",
   "HISTORY_SUMMARY_TIMEOUT_MS",
-  "AZURE_OPENAI_API_GPT56_TERRA_DEPLOYMENT_NAME",
-  "AZURE_OPENAI_API_GPT56_LUNA_DEPLOYMENT_NAME",
-  "AZURE_OPENAI_API_GPT56_SOL_DEPLOYMENT_NAME",
   "AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME",
 ] as const;
 let savedEnv: Record<string, string | undefined> = {};
@@ -136,8 +139,6 @@ beforeEach(() => {
     savedEnv[key] = process.env[key];
     delete process.env[key];
   }
-  process.env.AZURE_OPENAI_API_GPT56_TERRA_DEPLOYMENT_NAME = "terra-dep";
-  process.env.AZURE_OPENAI_API_GPT56_LUNA_DEPLOYMENT_NAME = "luna-dep";
   resetModelTable();
 });
 
@@ -173,11 +174,12 @@ describe("chat-page.unit.history-summary-service.001 — configuration", () => {
   it("resolves a MODEL ID, not a bare deployment name", () => {
     // The seam builds the client from a model id. Returning a deployment
     // string is what let the summariser end up on the legacy
-    // chat-completions surface, which answers 404 for the 5.6 deployments.
-    expect(resolveHistorySummaryModel({ selectedModel: "gpt-5.6-sol" })).toEqual(
+    // chat-completions surface, which answers 404 for the /openai/v1
+    // deployments.
+    expect(resolveHistorySummaryModel({ selectedModel: "gpt-6-luna" })).toEqual(
       expect.objectContaining({
-        modelId: "gpt-5.6-sol",
-        deploymentName: "sol-dep",
+        modelId: "gpt-6-luna",
+        deploymentName: "luna-dep",
         source: "thread",
       }),
     );
@@ -188,8 +190,8 @@ describe("chat-page.unit.history-summary-service.001 — configuration", () => {
     // it elsewhere pays for every one of those tokens again, cold. The seam
     // covers all three providers, so Claude threads no longer have to move.
     expect(
-      resolveHistorySummaryModel({ selectedModel: "claude-sonnet-5" })?.modelId,
-    ).toBe("claude-sonnet-5");
+      resolveHistorySummaryModel({ selectedModel: "claude-sonnet-5-5" })?.modelId,
+    ).toBe("claude-sonnet-5-5");
     expect(
       resolveHistorySummaryModel({ selectedModel: "DeepSeek-V4-Pro" })?.modelId,
     ).toBe("DeepSeek-V4-Pro");
@@ -198,9 +200,20 @@ describe("chat-page.unit.history-summary-service.001 — configuration", () => {
   it("lets the explicit override beat even the thread's model", () => {
     process.env.HISTORY_SUMMARY_DEPLOYMENT_NAME = "luna-dep";
     expect(
-      resolveHistorySummaryModel({ selectedModel: "gpt-5.6-sol" }),
+      resolveHistorySummaryModel({ selectedModel: "claude-sonnet-5-5" }),
     ).toEqual(
-      expect.objectContaining({ modelId: "gpt-5.6-luna", source: "env" }),
+      expect.objectContaining({ modelId: "gpt-6-luna", source: "env" }),
+    );
+  });
+
+  it("summarises a thread stored on a retired model on its replacement", () => {
+    // claude-sonnet-5 and gpt-5.4-mini are retired; the thread row keeps the
+    // old id, and the summariser maps it the way the chat route does.
+    expect(resolveHistorySummaryModel({ selectedModel: "claude-sonnet-5" })).toEqual(
+      expect.objectContaining({ modelId: "claude-sonnet-5-5", source: "thread" }),
+    );
+    expect(resolveHistorySummaryModel({ selectedModel: "gpt-5.4-mini" })).toEqual(
+      expect.objectContaining({ modelId: "gpt-6-luna", source: "thread" }),
     );
   });
 
@@ -210,7 +223,7 @@ describe("chat-page.unit.history-summary-service.001 — configuration", () => {
     process.env.HISTORY_SUMMARY_DEPLOYMENT_NAME = "a-deployment-nobody-owns";
     const chosen = resolveHistorySummaryModel();
     expect(chosen).toEqual(
-      expect.objectContaining({ modelId: "gpt-5.6-terra", source: "terra" }),
+      expect.objectContaining({ modelId: "gpt-6.2-sol", source: "sol" }),
     );
     expect(
       logWarn.mock.calls.map((c) => String(c[0])).join(" "),
@@ -218,46 +231,38 @@ describe("chat-page.unit.history-summary-service.001 — configuration", () => {
   });
 
   it("skips a thread model that is not in the table, or not deployed here", () => {
-    // gpt-9000 does not exist; gpt-5.5 exists but this environment has no
-    // deployment for it. Both mean "cannot call it".
+    // gpt-9000 does not exist; claude-opus-5-5 exists but this environment
+    // has no deployment for it. Both mean "cannot call it".
     expect(resolveHistorySummaryModel({ selectedModel: "gpt-9000" })?.source).toBe(
-      "terra",
+      "sol",
     );
-    expect(resolveHistorySummaryModel({ selectedModel: "gpt-5.5" })?.source).toBe(
-      "terra",
+    expect(resolveHistorySummaryModel({ selectedModel: "claude-opus-5-5" })?.source).toBe(
+      "sol",
     );
   });
 
-  it("defaults to terra, then GPT-6 Luna, then gpt-5.6-luna, then the titles deployment", () => {
-    expect(resolveHistorySummaryModel()?.modelId).toBe("gpt-5.6-terra");
+  it("defaults to GPT-6.2 Sol, then GPT-6 Luna, then the titles deployment", () => {
+    expect(resolveHistorySummaryModel()).toEqual(
+      expect.objectContaining({ modelId: "gpt-6.2-sol", source: "sol" }),
+    );
 
-    // Terra not deployed here: GPT-6 Luna, the fallback model.
+    // GPT-6.2 Sol not deployed here: GPT-6 Luna, the fallback model.
     resetModelTable({
+      "gpt-6.2-sol": { id: "gpt-6.2-sol" },
       "gpt-6-luna": DEFAULT_MODEL_TABLE["gpt-6-luna"],
-      "gpt-5.6-luna": DEFAULT_MODEL_TABLE["gpt-5.6-luna"],
-      "gpt-5.6-sol": DEFAULT_MODEL_TABLE["gpt-5.6-sol"],
     });
     expect(resolveHistorySummaryModel()).toEqual(
       expect.objectContaining({ modelId: "gpt-6-luna", source: "luna" }),
     );
 
-    // GPT-6 Luna in the table but not deployed here: skipped, gpt-5.6-luna serves.
-    resetModelTable({
-      "gpt-6-luna": { id: "gpt-6-luna" },
-      "gpt-5.6-luna": DEFAULT_MODEL_TABLE["gpt-5.6-luna"],
-      "gpt-5.6-sol": DEFAULT_MODEL_TABLE["gpt-5.6-sol"],
-    });
+    // Neither: the titles deployment counts only if a model config owns it.
+    resetModelTable({ "claude-sonnet-5-5": DEFAULT_MODEL_TABLE["claude-sonnet-5-5"] });
+    process.env.AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME = "claude-dep";
     expect(resolveHistorySummaryModel()).toEqual(
-      expect.objectContaining({ modelId: "gpt-5.6-luna", source: "luna-5.6" }),
+      expect.objectContaining({ modelId: "claude-sonnet-5-5", source: "titles" }),
     );
-
-    // Neither terra nor luna: the titles deployment counts only if a model
-    // config owns it.
-    resetModelTable({ "gpt-5.6-sol": DEFAULT_MODEL_TABLE["gpt-5.6-sol"] });
-    process.env.AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME = "sol-dep";
-    expect(resolveHistorySummaryModel()).toEqual(
-      expect.objectContaining({ modelId: "gpt-5.6-sol", source: "titles" }),
-    );
+    process.env.AZURE_OPENAI_API_MINI_DEPLOYMENT_NAME = "nobody-owns-this";
+    expect(resolveHistorySummaryModel()).toBeUndefined();
   });
 
   it("resolves to undefined when nothing callable is configured", () => {
@@ -285,7 +290,7 @@ describe("chat-page.unit.history-summary-service.002 — recordHistoryCompaction
     expect(row!.content).toBe("FACTS: metric units.");
     expect(row!.coversThroughMessageId).toBe("m2");
     expect(row!.coversMessageCount).toBe(2);
-    expect(row!.model).toBe("gpt-5.6-terra");
+    expect(row!.model).toBe("gpt-6.2-sol");
     expect(row!.estimatedTokens).toBeGreaterThan(0);
     expect(upsert).toHaveBeenCalledTimes(1);
   });
@@ -411,8 +416,8 @@ describe("chat-page.unit.history-summary-service.003 — the previous summary is
     ];
     expect(call[0].userPrompt).toContain("<prior-summary>");
     expect(call[0].userPrompt).toContain("FACTS: metric units.");
-    expect(call[0].deployment).toBe("terra-dep");
-    expect(call[0].modelId).toBe("gpt-5.6-terra");
+    expect(call[0].deployment).toBe("sol-dep");
+    expect(call[0].modelId).toBe("gpt-6.2-sol");
     expect(second!.content).toContain("DECISIONS: ship Friday.");
   });
 
@@ -716,7 +721,7 @@ describe("chat-page.unit.history-summary-service.006 — the summariser has a de
     });
 
     expect(row!.content).toBe("FACTS: metric units.");
-    expect(row!.model).toBe("gpt-5.6-terra");
+    expect(row!.model).toBe("gpt-6.2-sol");
     const warned = logWarn.mock.calls.map((c) => String(c[0])).join(" | ");
     expect(warned).not.toContain("timed out");
   });
@@ -798,7 +803,7 @@ describe("chat-page.unit.history-summary-service.007 — the summariser is not b
       userId: "user-hash",
       droppedMessages: dropped,
       coversThroughMessageId: "m2",
-      selectedModel: "gpt-5.6-terra",
+      selectedModel: "gpt-6.2-sol",
       // no `summarise`: the real callSummariserModel runs, against the mocks
     });
 
@@ -808,7 +813,7 @@ describe("chat-page.unit.history-summary-service.007 — the summariser is not b
       reasoning: { effort: string };
       toggles: Record<string, boolean>;
     };
-    expect(seamArgs.modelId).toBe("gpt-5.6-terra");
+    expect(seamArgs.modelId).toBe("gpt-6.2-sol");
     expect(seamArgs.reasoning.effort).toBe("low");
     // Its own cache namespace, derived from the thread and never an email.
     expect(seamArgs.promptCacheKey).toBe("summary:t1");
@@ -842,7 +847,7 @@ describe("chat-page.unit.history-summary-service.007 — the summariser is not b
     expect(mockReportHistorySummaryTokens).toHaveBeenCalledWith({
       inputTokens: 120,
       outputTokens: 34,
-      chatModel: "gpt-5.6-terra",
+      chatModel: "gpt-6.2-sol",
       threadId: "t1",
     });
   });
@@ -874,14 +879,14 @@ describe("chat-page.unit.history-summary-service.007 — the summariser is not b
       userId: "user-hash",
       droppedMessages: dropped,
       coversThroughMessageId: "m2",
-      selectedModel: "gpt-5.6-sol",
+      selectedModel: "claude-sonnet-5-5",
       summarise,
     });
 
     const [call] = summarise.mock.calls as unknown as [
       [{ deployment: string }],
     ];
-    expect(call[0].deployment).toBe("sol-dep");
-    expect(call[0].modelId).toBe("gpt-5.6-sol");
+    expect(call[0].deployment).toBe("claude-dep");
+    expect(call[0].modelId).toBe("claude-sonnet-5-5");
   });
 });

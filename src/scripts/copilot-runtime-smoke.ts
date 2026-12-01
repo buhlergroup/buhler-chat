@@ -6,8 +6,8 @@
  *   cd src
  *   npx tsx scripts/copilot-runtime-smoke.ts
  *
- * Env (optional): SMOKE_GPT_MODEL (default gpt-5.6-luna), SMOKE_CLAUDE_MODEL
- * (default claude-sonnet-5), SMOKE_MCP_URL (a public MCP server without
+ * Env (optional): SMOKE_GPT_MODEL (default gpt-6-luna), SMOKE_CLAUDE_MODEL
+ * (default claude-sonnet-5-5), SMOKE_MCP_URL (a public MCP server without
  * sign-in; default the Microsoft Learn MCP server), SMOKE_SKIP_BASELINE=true.
  *
  * Prints, per turn: the UI chunks (deltas folded), usage incl. cache reads,
@@ -92,8 +92,8 @@ async function main() {
   const { MODEL_CONFIGS } = await import("@/features/chat-page/chat-services/models");
   type ChatModel = keyof typeof MODEL_CONFIGS;
 
-  const gptModel = (process.env.SMOKE_GPT_MODEL ?? "gpt-5.6-luna") as ChatModel;
-  const claudeModel = (process.env.SMOKE_CLAUDE_MODEL ?? "claude-sonnet-5") as ChatModel;
+  const gptModel = (process.env.SMOKE_GPT_MODEL ?? "gpt-6-luna") as ChatModel;
+  const claudeModel = (process.env.SMOKE_CLAUDE_MODEL ?? "claude-sonnet-5-5") as ChatModel;
   const mcpUrl = process.env.SMOKE_MCP_URL ?? "https://learn.microsoft.com/api/mcp";
   const runId = Date.now().toString(36);
   const store = await getAgentWorkspaceStore();

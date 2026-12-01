@@ -83,7 +83,7 @@ const mockRecordCompaction = vi.fn(
       coversThroughMessageId: input.coversThroughMessageId,
       coversMessageCount:
         (input.previous?.coversMessageCount ?? 0) + input.droppedMessages.length,
-      model: summaryEnabled ? "gpt-5.6-terra" : "",
+      model: summaryEnabled ? "gpt-6.2-sol" : "",
       estimatedTokens: summaryEnabled ? 10 : 0,
       // The writer owns the reason code — it is the only place that knows
       // whether the summariser was off, absent, slow or broken.
@@ -158,7 +158,7 @@ function makeThread(
     name: "Test thread",
     type: "CHAT_THREAD",
     bookmarked: false,
-    selectedModel: "gpt-5.4-mini",
+    selectedModel: "gpt-6-luna",
     extension: [],
     attachedFiles: [],
     ...(typeof lastPromptTokens === "number"
@@ -524,7 +524,7 @@ describe("chat-page.unit.thread-context.002 — the token budget trims once and 
     expect(ctx.compaction!.measuredPromptTokens).toBe(20_000);
     expect(ctx.compaction!.summaryOutcome).toBe("ok");
     expect(ctx.compaction!.summaryText).toContain("the earlier turns said things");
-    expect(ctx.compaction!.summaryModel).toBe("gpt-5.6-terra");
+    expect(ctx.compaction!.summaryModel).toBe("gpt-6.2-sol");
     expect(ctx.compaction!.durationMs).toBeGreaterThanOrEqual(0);
     // The anchor the persisted divider is drawn after.
     const call = mockRecordCompaction.mock.calls[0][0] as unknown as {
@@ -622,7 +622,7 @@ describe("chat-page.unit.thread-context.002 — the token budget trims once and 
       content: "FACTS: carried over from an earlier trim.",
       coversThroughMessageId: input.coversThroughMessageId,
       coversMessageCount: 6,
-      model: "gpt-5.6-terra",
+      model: "gpt-6.2-sol",
       estimatedTokens: 10,
       summaryOutcome: "failed",
     }));
@@ -1157,7 +1157,7 @@ describe("chat-page.unit.thread-context.005 — the hint follows the model that 
   }
 
   it("pulls the hint out of the tail when the effective model is Claude", async () => {
-    const ctx = await ctxWithDocument("gpt-5.4-mini");
+    const ctx = await ctxWithDocument("gpt-6-luna");
     expect(ctx.documentHintPlacement).toBe("tail-message");
     expect(hintItems(ctx)).toHaveLength(1);
 
@@ -1172,7 +1172,7 @@ describe("chat-page.unit.thread-context.005 — the hint follows the model that 
   });
 
   it("moves the hint into the tail when a Claude thread is answered by Azure", async () => {
-    const ctx = await ctxWithDocument("claude-sonnet-5");
+    const ctx = await ctxWithDocument("claude-sonnet-5-5");
     expect(ctx.documentHintPlacement).toBe("developer-message");
     expect(hintItems(ctx)).toHaveLength(0);
 
@@ -1188,7 +1188,7 @@ describe("chat-page.unit.thread-context.005 — the hint follows the model that 
   });
 
   it("is a no-op when the placement already matches, and is idempotent", async () => {
-    const ctx = await ctxWithDocument("gpt-5.4-mini");
+    const ctx = await ctxWithDocument("gpt-6-luna");
     expect(applyDocumentHintPlacement(ctx, "azure")).toBe(ctx);
 
     const once = applyDocumentHintPlacement(ctx, "anthropic");

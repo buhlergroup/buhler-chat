@@ -80,4 +80,21 @@ describe("buildCopilotInference", () => {
     const lowered = buildCopilotInference().models;
     expect(lowered.map((m) => m.maxPromptTokens)).toEqual(lowered.map(() => 100_000));
   });
+  it("serves Claude Sonnet 5.5 and Kimi K3.1 Pro on the Copilot path, not the other Foundry models", async () => {
+    vi.stubEnv("AZURE_OPENAI_API_INSTANCE_NAME", "example");
+    vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
+    vi.stubEnv("AZURE_ANTHROPIC_API_KEY", "test-key");
+    vi.stubEnv("AZURE_ANTHROPIC_SONNET55_DEPLOYMENT_NAME", "sonnet55");
+    vi.stubEnv("FOUNDRY_KIMI_K31_PRO_DEPLOYMENT_NAME", "kimi31");
+    vi.stubEnv("FOUNDRY_DEEPSEEK_DEPLOYMENT_NAME", "deepseek");
+    vi.stubEnv("COPILOT_MAX_PROMPT_TOKENS", "");
+    vi.resetModules();
+    const { buildCopilotInference } = await import("./providers");
+    const models = Object.fromEntries(buildCopilotInference().models.map((m) => [m.id, m]));
+    expect(models["claude-sonnet-5-5"]).toMatchObject({ provider: "anthropic", wireModel: "sonnet55" });
+    expect(models["Kimi-K3.1-Pro"]).toMatchObject({ provider: "azure", wireModel: "kimi31" });
+    expect(models["Kimi-K3.1-Pro"].capabilities?.supports?.vision).toBe(false);
+    // DeepSeek has no Responses wiring: it stays on the AI SDK path (negative).
+    expect(models["DeepSeek-V4-Pro"]).toBeUndefined();
+  });
 });

@@ -14,8 +14,11 @@ export function copilotProviderFor(config: {
   provider?: string;
   supportsResponsesAPI: boolean;
   deploymentName?: string;
+  copilotProvider?: "azure";
 }): "azure" | "anthropic" | undefined {
   if (!config.deploymentName) return undefined;
+  // A Foundry model that also answers the Azure OpenAI Responses API.
+  if (config.copilotProvider) return config.copilotProvider;
   const provider = config.provider ?? "azure";
   if (provider === "azure" && config.supportsResponsesAPI) return "azure";
   if (provider === "anthropic") return "anthropic";

@@ -45,7 +45,7 @@ const makeThread = (id: string): ChatThreadModel => ({
   personaMessageTitle: "",
   extension: [],
   type: "CHAT_THREAD",
-  selectedModel: "gpt-5.4-mini",
+  selectedModel: "gpt-6-luna",
 });
 
 // ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ describe("ChatStoreProvider", () => {
         <ModelDisplay label="model" />
       </ChatStoreProvider>
     );
-    expect(screen.getByTestId("model").textContent).toBe("gpt-5.4-mini");
+    expect(screen.getByTestId("model").textContent).toBe("gpt-6-luna");
   });
 
   it("exposes AI SDK status via useChatSession", () => {
@@ -87,7 +87,7 @@ describe("ChatStoreProvider", () => {
 
   it("two sibling providers with different threadIds maintain independent store state", () => {
     const threadA = makeThread("tA");
-    const threadB = { ...makeThread("tB"), selectedModel: "gpt-5.5" as const };
+    const threadB = { ...makeThread("tB"), selectedModel: "claude-sonnet-5-5" as const };
 
     render(
       <>
@@ -100,8 +100,8 @@ describe("ChatStoreProvider", () => {
       </>
     );
 
-    expect(screen.getByTestId("modelA").textContent).toBe("gpt-5.4-mini");
-    expect(screen.getByTestId("modelB").textContent).toBe("gpt-5.5");
+    expect(screen.getByTestId("modelA").textContent).toBe("gpt-6-luna");
+    expect(screen.getByTestId("modelB").textContent).toBe("claude-sonnet-5-5");
   });
 
   it("throws if useChatStore is used outside provider", () => {

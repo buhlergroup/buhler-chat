@@ -105,7 +105,7 @@ describe("chat-page.unit.components.003b — ReasoningEffortSelector follows the
         value="low"
         onChange={onChange}
         showReasoningModelsOnly
-        modelId="gpt-5.6-terra"
+        modelId="gpt-6.2-sol"
       />
     );
 
@@ -127,7 +127,7 @@ describe("chat-page.unit.components.003b — ReasoningEffortSelector follows the
         value="low"
         onChange={onChange}
         showReasoningModelsOnly
-        modelId="gpt-5.4"
+        modelId="DeepSeek-V4-Pro"
       />
     );
 
@@ -144,7 +144,7 @@ describe("chat-page.unit.components.003b — ReasoningEffortSelector follows the
         value="minimal"
         onChange={onChange}
         showReasoningModelsOnly
-        modelId="gpt-5.6-sol"
+        modelId="gpt-6.2-sol"
       />
     );
     expect(screen.getByRole("combobox").textContent).toContain("Low");

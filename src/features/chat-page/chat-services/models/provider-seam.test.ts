@@ -35,6 +35,7 @@ vi.mock("@ai-sdk/azure", () => ({
 }));
 
 import { resolveProvider, getFileIdsSignature } from "./provider-seam";
+import { MODEL_CONFIGS } from "../models";
 import {
   PROMPT_CACHE_KEY_MAX_LENGTH,
   boundPromptCacheKey,
@@ -54,18 +55,18 @@ describe("provider-seam — Azure branch", () => {
 
   it("returns the Azure LanguageModel via resolveAzureModel", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: baseThread,
       toggles: offToggles,
       reasoning: baseReasoning,
     });
-    expect(mockResolveAzureModel).toHaveBeenCalledWith("gpt-5.5");
+    expect(mockResolveAzureModel).toHaveBeenCalledWith("gpt-6.2-sol");
     expect((r.model as { __azureModel?: boolean }).__azureModel).toBe(true);
   });
 
   it("builtInTools is empty when no toggles are on", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: baseThread,
       toggles: offToggles,
       reasoning: baseReasoning,
@@ -75,7 +76,7 @@ describe("provider-seam — Azure branch", () => {
 
   it("includes code_interpreter with container option when toggle on + container id set", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: { id: "t", codeInterpreterContainerId: "cnt-abc" },
       toggles: { codeInterpreter: true, imageGeneration: false, webSearch: false },
       reasoning: baseReasoning,
@@ -86,7 +87,7 @@ describe("provider-seam — Azure branch", () => {
 
   it("includes code_interpreter with empty options when toggle on + no container id", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: baseThread,
       toggles: { codeInterpreter: true, imageGeneration: false, webSearch: false },
       reasoning: baseReasoning,
@@ -101,7 +102,7 @@ describe("provider-seam — Azure branch", () => {
     // route ignored payload.codeInterpreterFileIds and the model saw an
     // empty container → "I don't have this file".
     resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: { id: "t", codeInterpreterContainerId: undefined },
       toggles: { codeInterpreter: true, imageGeneration: false, webSearch: false },
       reasoning: baseReasoning,
@@ -118,7 +119,7 @@ describe("provider-seam — Azure branch", () => {
     // invalidates `codeInterpreterContainerId` upstream when files
     // actually changed.
     resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: { id: "t", codeInterpreterContainerId: "cnt-existing" },
       toggles: { codeInterpreter: true, imageGeneration: false, webSearch: false },
       reasoning: baseReasoning,
@@ -129,7 +130,7 @@ describe("provider-seam — Azure branch", () => {
 
   it("falls back to empty options when toggle on, no container, no files", () => {
     resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: baseThread,
       toggles: { codeInterpreter: true, imageGeneration: false, webSearch: false },
       reasoning: baseReasoning,
@@ -140,7 +141,7 @@ describe("provider-seam — Azure branch", () => {
 
   it("includes image_generation + web_search_preview when their toggles are on", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: baseThread,
       toggles: { codeInterpreter: false, imageGeneration: true, webSearch: true },
       reasoning: baseReasoning,
@@ -153,7 +154,7 @@ describe("provider-seam — Azure branch", () => {
 
   it("providerOptions.openai.promptCacheKey is the thread id", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: { id: "thread-xyz", codeInterpreterContainerId: undefined },
       toggles: offToggles,
       reasoning: baseReasoning,
@@ -168,7 +169,7 @@ describe("provider-seam — Azure branch", () => {
 
   it("uses promptCacheKey when the caller overrides it, otherwise the thread id", () => {
     const overridden = resolveProvider({
-      modelId: "gpt-5.6-sol",
+      modelId: "gpt-6.2-sol",
       thread: { id: "thread-parent", codeInterpreterContainerId: undefined },
       toggles: offToggles,
       reasoning: baseReasoning,
@@ -180,7 +181,7 @@ describe("provider-seam — Azure branch", () => {
     ).toBe("thread-parent:sub:agent-9");
 
     const defaulted = resolveProvider({
-      modelId: "gpt-5.6-sol",
+      modelId: "gpt-6.2-sol",
       thread: { id: "thread-parent", codeInterpreterContainerId: undefined },
       toggles: offToggles,
       reasoning: baseReasoning,
@@ -197,7 +198,7 @@ describe("provider-seam — Azure branch", () => {
     expect(overLong).toHaveLength(77);
 
     const r = resolveProvider({
-      modelId: "gpt-5.6-luna",
+      modelId: "gpt-6-luna",
       thread: { id: "thread-parent", codeInterpreterContainerId: undefined },
       toggles: offToggles,
       reasoning: baseReasoning,
@@ -211,7 +212,7 @@ describe("provider-seam — Azure branch", () => {
 
   it("emits reasoning options only when supported + effort provided", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: baseThread,
       toggles: offToggles,
       reasoning: { supported: true, effort: "high" },
@@ -223,11 +224,8 @@ describe("provider-seam — Azure branch", () => {
   });
 
   it.each([
-    "gpt-6-sol",
+    "gpt-6.2-sol",
     "gpt-6-luna",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra",
-    "gpt-5.6-luna",
   ] as const)(
     "sends promptCacheOptions { implicit, 30m } for %s",
     (modelId) => {
@@ -248,11 +246,15 @@ describe("provider-seam — Azure branch", () => {
     },
   );
 
-  it.each(["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"] as const)(
-    "omits promptCacheOptions for %s (the model answers HTTP 400)",
-    (modelId) => {
+  it("omits promptCacheOptions for a model that does not declare promptCacheOptionsSupported (older models answer HTTP 400)", () => {
+    // Every remaining Azure model takes the block, so the gate is proven on a
+    // patched config.
+    const config = MODEL_CONFIGS["gpt-6.2-sol"];
+    const saved = config.promptCacheOptionsSupported;
+    config.promptCacheOptionsSupported = undefined;
+    try {
       const r = resolveProvider({
-        modelId,
+        modelId: "gpt-6.2-sol",
         thread: baseThread,
         toggles: offToggles,
         reasoning: baseReasoning,
@@ -261,12 +263,14 @@ describe("provider-seam — Azure branch", () => {
       expect(openai.promptCacheOptions).toBeUndefined();
       expect(openai.promptCacheKey).toBe("thread-1");
       expect(openai.store).toBe(false);
-    },
-  );
+    } finally {
+      config.promptCacheOptionsSupported = saved;
+    }
+  });
 
   it("omits reasoning options when supported=true but effort is undefined", () => {
     const r = resolveProvider({
-      modelId: "gpt-5.5",
+      modelId: "gpt-6.2-sol",
       thread: baseThread,
       toggles: offToggles,
       reasoning: { supported: true, effort: undefined },
@@ -296,7 +300,7 @@ describe("provider-seam — Foundry branch", () => {
 
   it("emits NO built-in tools (Foundry has no Azure-Responses tools)", () => {
     const r = resolveProvider({
-      modelId: "Kimi-K2.6",
+      modelId: "Kimi-K3.1-Pro",
       thread: baseThread,
       // Even if toggles were on, Foundry must not surface azure.tools.*.
       toggles: { codeInterpreter: true, imageGeneration: true, webSearch: true },
@@ -324,19 +328,19 @@ describe("provider-seam — Anthropic branch", () => {
 
   it("resolves Anthropic models via resolveAnthropicModel, NOT resolveAzureModel", () => {
     const r = resolveProvider({
-      modelId: "claude-opus-4-8",
+      modelId: "claude-opus-5-5",
       thread: baseThread,
       toggles: offToggles,
       reasoning: baseReasoning,
     });
-    expect(mockResolveAnthropicModel).toHaveBeenCalledWith("claude-opus-4-8");
+    expect(mockResolveAnthropicModel).toHaveBeenCalledWith("claude-opus-5-5");
     expect(mockResolveAzureModel).not.toHaveBeenCalled();
     expect((r.model as { __anthropicModel?: boolean }).__anthropicModel).toBe(true);
   });
 
   it("enables adaptive thinking + mapped effort; no Azure-Responses keys; no tools when toggles off", () => {
     const r = resolveProvider({
-      modelId: "claude-sonnet-5",
+      modelId: "claude-sonnet-5-5",
       thread: { id: "thread-xyz", codeInterpreterContainerId: undefined },
       toggles: offToggles,
       reasoning: { supported: true, effort: "high" },
@@ -368,23 +372,28 @@ describe("provider-seam — Anthropic branch", () => {
   it.each(["xhigh", "max"] as const)(
     "maps '%s' to 'high' for a Claude model that does not list it (negative)",
     (effort) => {
-      for (const modelId of ["claude-opus-4-8", "claude-sonnet-5"] as const) {
+      // Both remaining Claude models list xhigh/max, so the gate is proven on
+      // a patched config that names no levels.
+      const config = MODEL_CONFIGS["claude-sonnet-5-5"];
+      const saved = config.supportedReasoningEfforts;
+      config.supportedReasoningEfforts = undefined;
+      try {
         const r = resolveProvider({
-          modelId,
+          modelId: "claude-sonnet-5-5",
           thread: baseThread,
           toggles: offToggles,
           reasoning: { supported: true, effort },
         });
-        expect((r.providerOptions.anthropic as Record<string, unknown>).effort, modelId).toBe(
-          "high",
-        );
+        expect((r.providerOptions.anthropic as Record<string, unknown>).effort).toBe("high");
+      } finally {
+        config.supportedReasoningEfforts = saved;
       }
     },
   );
 
   it("maps 'minimal' effort to 'low'", () => {
     const r = resolveProvider({
-      modelId: "claude-opus-4-8",
+      modelId: "claude-opus-5-5",
       thread: baseThread,
       toggles: offToggles,
       reasoning: { supported: true, effort: "minimal" },
@@ -394,7 +403,7 @@ describe("provider-seam — Anthropic branch", () => {
 
   it("wires Claude NATIVE web search + web fetch when the web-search toggle is on", () => {
     const r = resolveProvider({
-      modelId: "claude-opus-4-8",
+      modelId: "claude-opus-5-5",
       thread: baseThread,
       // code_interpreter / image_generation must NOT produce Anthropic tools.
       toggles: { codeInterpreter: true, imageGeneration: true, webSearch: true },
@@ -414,7 +423,7 @@ describe("provider-seam — Anthropic branch", () => {
     // Haiku-class model — would otherwise still think, and still be billed
     // for the thinking tokens.
     const r = resolveProvider({
-      modelId: "claude-sonnet-5",
+      modelId: "claude-sonnet-5-5",
       thread: baseThread,
       toggles: offToggles,
       reasoning: baseReasoning,

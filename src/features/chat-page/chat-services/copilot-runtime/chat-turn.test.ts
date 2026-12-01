@@ -62,7 +62,7 @@ import { MODEL_CONFIGS } from "../models";
 import { abortPublisher, hasActivePublisher, __resetStreamPublishers } from "../chat-api/stream-publisher";
 
 const modelConfig = {
-  id: "gpt-5.5",
+  id: "gpt-6.2-sol",
   provider: "azure",
   supportsResponsesAPI: true,
   contextWindow: 400_000,
@@ -125,7 +125,7 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-stop"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -162,7 +162,7 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-usage"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -196,7 +196,7 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-fail"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -215,7 +215,7 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-limit"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -230,7 +230,7 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-tools"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: { call_sub_agent: {} as never, search_sub_agent: {} as never, get_current_time: {} as never },
     });
@@ -253,7 +253,7 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-cost"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -269,11 +269,11 @@ describe("runCopilotChatTurn", () => {
     });
     expect(unknown.usage.costUsd).toBeCloseTo(1, 10);
     // A configured model's tokens use that model's own price.
-    const luna = MODEL_CONFIGS["gpt-5.6-luna" as keyof typeof MODEL_CONFIGS];
+    const luna = MODEL_CONFIGS["gpt-6-luna" as keyof typeof MODEL_CONFIGS];
     const mixed = input.finishMetadata({
       ...base,
       inputTokens: 1_000_000,
-      byModel: { "test-model-a": bucket(500_000), "azure/gpt-5.6-luna": bucket(500_000) },
+      byModel: { "test-model-a": bucket(500_000), "azure/gpt-6-luna": bucket(500_000) },
     });
     expect(mixed.usage.costUsd).toBeCloseTo(0.5 + 0.5 * luna.pricing!.inputPerMillion, 10);
     abortPublisher("thread-cost");
@@ -289,10 +289,10 @@ describe("runCopilotChatTurn", () => {
       reasoningTokens: 0,
       calls: 1,
       // The main model as the runtime names it, the `general` sub-agent on
-      // gpt-5.6-luna, and a web_search call on GPT-6 Luna (plain model id).
+      // Claude Sonnet 5.5, and a web_search call on GPT-6 Luna (plain model id).
       byModel: {
-        "azure/gpt-5.5": bucket(1_000_000, 100_000),
-        "openai/gpt-5.6-luna": bucket(1_000_000, 100_000),
+        "azure/gpt-6.2-sol": bucket(1_000_000, 100_000),
+        "anthropic/claude-sonnet-5-5": bucket(1_000_000, 100_000),
         "gpt-6-luna": bucket(1_000_000, 100_000),
       },
       bySubAgent: { general: bucket(1_000_000, 100_000) },
@@ -317,18 +317,18 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-per-model"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
     await vi.waitFor(() => expect(persist).toHaveBeenCalled());
     const persisted = persist.mock.calls[0][0] as { costUsd: number; byModel: Array<{ model: string; inputTokens: number; costUsd: number }> };
-    expect(persisted.byModel.map((m) => m.model)).toEqual(["gpt-5.5", "gpt-5.6-luna", "gpt-6-luna"]);
+    expect(persisted.byModel.map((m) => m.model)).toEqual(["gpt-6.2-sol", "claude-sonnet-5-5", "gpt-6-luna"]);
     // 1M input + 100k output per model, each at its own MODEL_CONFIGS price.
-    const cost = (id: "gpt-5.5" | "gpt-5.6-luna" | "gpt-6-luna") =>
+    const cost = (id: "gpt-6.2-sol" | "claude-sonnet-5-5" | "gpt-6-luna") =>
       MODEL_CONFIGS[id].pricing.inputPerMillion + 0.1 * MODEL_CONFIGS[id].pricing.outputPerMillion;
-    expect(persisted.byModel[0].costUsd).toBeCloseTo(cost("gpt-5.5"), 10);
-    expect(persisted.byModel[1].costUsd).toBeCloseTo(cost("gpt-5.6-luna"), 10);
+    expect(persisted.byModel[0].costUsd).toBeCloseTo(cost("gpt-6.2-sol"), 10);
+    expect(persisted.byModel[1].costUsd).toBeCloseTo(cost("claude-sonnet-5-5"), 10);
     expect(persisted.byModel[2].costUsd).toBeCloseTo(cost("gpt-6-luna"), 10);
     expect(persisted.costUsd).toBeCloseTo(persisted.byModel.reduce((s, m) => s + m.costUsd, 0), 10);
   });
@@ -355,7 +355,7 @@ describe("runCopilotChatTurn", () => {
       ctx: ctx("thread-busy"),
       payload: { message: "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -396,7 +396,7 @@ describe("runCopilotChatTurn: search_documents, uploads and run_code", () => {
       } as never,
       payload: { message: opts.message ?? "hello" } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: opts.systemMessage ?? "sys",
       toolset: { search_documents: search(0), "ext_guidelines-abc": extensionTool },
       ...(opts.builtInToggles ? { builtInToggles: opts.builtInToggles } : {}),
@@ -478,7 +478,7 @@ describe("runCopilotChatTurn: a very large user message", () => {
       ctx: { ...base, turnId } as never,
       payload: { message } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
     });
@@ -517,7 +517,7 @@ describe("runCopilotChatTurn: a very large user message", () => {
 });
 
 describe("runCopilotChatTurn: the Web toggle (COPILOT_WEB_SEARCH_DEFAULT)", () => {
-  const luna = MODEL_CONFIGS["gpt-5.6-luna" as keyof typeof MODEL_CONFIGS] as { deploymentName?: string };
+  const luna = MODEL_CONFIGS["gpt-6-luna" as keyof typeof MODEL_CONFIGS] as { deploymentName?: string };
   let deployment: string | undefined;
 
   beforeAll(() => {
@@ -544,7 +544,7 @@ describe("runCopilotChatTurn: the Web toggle (COPILOT_WEB_SEARCH_DEFAULT)", () =
       ctx: ctx(threadId),
       payload: { message } as never,
       modelConfig,
-      effectiveModel: "gpt-5.5" as never,
+      effectiveModel: "gpt-6.2-sol" as never,
       systemMessage: "sys",
       toolset: {},
       builtInToggles: { imageGeneration: false, webSearch, codeInterpreter: false },

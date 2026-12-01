@@ -42,7 +42,7 @@ export function selectionIdIfDeployed(modelId: string | undefined): string | und
 
 /**
  * `general` runs on COPILOT_SUBAGENT_MODEL when it is deployed, else on the
- * first deployed model of the fallback chain (GPT-6 Luna, then gpt-5.6-luna),
+ * first deployed model of the fallback chain (GPT-6 Luna),
  * else on the parent model (undefined).
  */
 export function generalSubAgentModel(

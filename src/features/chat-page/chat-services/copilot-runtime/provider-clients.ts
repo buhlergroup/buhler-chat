@@ -9,7 +9,7 @@ import { AzureOpenAI, toFile } from "openai";
 import { OpenAIV1Instance } from "@/features/common/services/openai";
 import { getAzureCognitiveServicesTokenProvider } from "@/features/common/services/azure-default-credential";
 import { logInfo, logWarn } from "@/features/common/services/logger";
-import { FALLBACK_MODEL_CHAIN, MODEL_CONFIGS } from "../models";
+import { FALLBACK_MODEL_CHAIN, MODEL_CONFIGS, normalizeChatModelId } from "../models";
 import { persistBase64Image } from "../chat-image-persistence-service";
 import { ensureCodeInterpreterContainer } from "../code-interpreter-container";
 import { ToolUserError } from "../tools/tool-user-error";
@@ -120,7 +120,7 @@ export function productionProviderClients(deps: Pick<ProviderToolDeps, "threadId
   const responses = () => (OpenAIV1Instance() as unknown as { responses: Responses }).responses;
   // The env setting when deployed, else the fallback chain (GPT-6 Luna first).
   const responsesModel = (envName: string) => {
-    const m = resolveResponsesModel(MODEL_CONFIGS, process.env[envName], FALLBACK_MODEL_CHAIN);
+    const m = resolveResponsesModel(MODEL_CONFIGS, normalizeChatModelId(process.env[envName]), FALLBACK_MODEL_CHAIN);
     if (!m) throw new ToolUserError("No model for this tool is deployed here.");
     return m;
   };

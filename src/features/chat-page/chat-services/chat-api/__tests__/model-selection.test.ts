@@ -60,15 +60,18 @@ function makeThread(overrides: Partial<ChatThreadModel> = {}): ChatThreadModel {
   } as ChatThreadModel;
 }
 
-// Pin a deployment name so the test doesn't depend on env vars.
-const PINNED_MODEL = "gpt-5.4-mini" as const;
+// Pin deployment names so the test doesn't depend on env vars. PINNED is the
+// cheap model (also the cap / fallback target); PREMIUM is an explicit pick
+// that is not the default model.
+const PINNED_MODEL = "gpt-6-luna" as const;
+const PREMIUM = "claude-opus-5-5" as const;
 const PINNED_CONFIG = MODEL_CONFIGS[PINNED_MODEL];
 const originalDeployment = PINNED_CONFIG.deploymentName;
+const originalPremiumDeployment = MODEL_CONFIGS[PREMIUM].deploymentName;
 
 beforeEach(() => {
-  // Give the mini model a stable deployment name for tests.
-  (MODEL_CONFIGS[PINNED_MODEL] as any).deploymentName = "mini-deployment-test";
-  (MODEL_CONFIGS["gpt-5.5"] as any).deploymentName = "gpt55-deployment-test";
+  (MODEL_CONFIGS[PINNED_MODEL] as any).deploymentName = "pinned-deployment-test";
+  (MODEL_CONFIGS[PREMIUM] as any).deploymentName = "premium-deployment-test";
   mockCheckLimits.mockResolvedValue({ exceeded: false });
   mockCheckUserBudget.mockResolvedValue({ exceeded: false });
   mockGetDowngradeTargets.mockReturnValue({ hardCapSet: [], intentByClass: {} });
@@ -76,6 +79,7 @@ beforeEach(() => {
 
 afterEach(() => {
   (MODEL_CONFIGS[PINNED_MODEL] as any).deploymentName = originalDeployment;
+  (MODEL_CONFIGS[PREMIUM] as any).deploymentName = originalPremiumDeployment;
 });
 
 // ---------------------------------------------------------------------------
@@ -84,10 +88,10 @@ afterEach(() => {
 
 describe("resolveModelAndLimits — explicit model in payload", () => {
   it("returns the expected modelDeployment and modelConfig for the selected model", async () => {
-    const thread = makeThread({ selectedModel: "gpt-5.5" });
+    const thread = makeThread({ selectedModel: PREMIUM });
     const result = await resolveModelAndLimits({ selectedModel: PINNED_MODEL }, thread);
 
-    expect(result.modelDeployment).toBe("mini-deployment-test");
+    expect(result.modelDeployment).toBe("pinned-deployment-test");
     expect(result.modelConfig).toBe(MODEL_CONFIGS[PINNED_MODEL]);
     expect(result.selectedModel).toBe(PINNED_MODEL);
     expect(result.fallbackInfo.fellBack).toBe(false);
@@ -100,15 +104,15 @@ describe("resolveModelAndLimits — falls back to thread.selectedModel when payl
     const result = await resolveModelAndLimits({}, thread);
 
     expect(result.selectedModel).toBe(PINNED_MODEL);
-    expect(result.modelDeployment).toBe("mini-deployment-test");
+    expect(result.modelDeployment).toBe("pinned-deployment-test");
   });
 });
 
 describe("resolveModelAndLimits — the fallback model must be deployed", () => {
   // GPT-6 Luna is the configured fallback model, but an environment may not
-  // deploy it yet. Then gpt-5.6-luna serves; with neither, the turn stays on
-  // the model it asked for rather than go to one that cannot answer.
-  const LUNAS = ["gpt-6-luna", "gpt-5.6-luna"] as const;
+  // deploy it. Then the turn stays on the model it asked for rather than go
+  // to one that cannot answer.
+  const LUNAS = ["gpt-6-luna"] as const;
   const savedLuna: Record<string, string | undefined> = {};
   beforeEach(() => {
     for (const id of LUNAS) {
@@ -136,56 +140,39 @@ describe("resolveModelAndLimits — the fallback model must be deployed", () => 
 
   it("uses GPT-6 Luna when it is deployed", async () => {
     (MODEL_CONFIGS["gpt-6-luna"] as any).deploymentName = "gpt6-luna-dep";
-    (MODEL_CONFIGS["gpt-5.6-luna"] as any).deploymentName = "luna56-dep";
     const result = await resolveModelAndLimits(
-      { selectedModel: "gpt-5.5" },
-      makeThread({ selectedModel: "gpt-5.5" }),
+      { selectedModel: PREMIUM },
+      makeThread({ selectedModel: PREMIUM }),
     );
     expect(result.selectedModel).toBe("gpt-6-luna");
     expect(result.modelDeployment).toBe("gpt6-luna-dep");
     expect(result.fallbackInfo.fellBack && result.fallbackInfo.fallbackModel).toBe("gpt-6-luna");
   });
 
-  it("goes to gpt-5.6-luna when GPT-6 Luna has no deployment", async () => {
-    (MODEL_CONFIGS["gpt-5.6-luna"] as any).deploymentName = "luna56-dep";
-    const result = await resolveModelAndLimits(
-      { selectedModel: "gpt-5.5" },
-      makeThread({ selectedModel: "gpt-5.5" }),
-    );
-    expect(result.selectedModel).toBe("gpt-5.6-luna");
-    expect(result.modelDeployment).toBe("luna56-dep");
-    if (result.fallbackInfo.fellBack) {
-      expect(result.fallbackInfo.reason).toBe("perModel");
-      expect(result.fallbackInfo.fallbackModel).toBe("gpt-5.6-luna");
-      expect(result.fallbackInfo.message).toContain("gpt-5.6-luna");
-    } else {
-      throw new Error("expected a fallback");
-    }
-  });
-
   it("stays on the requested model when no fallback is deployed (negative)", async () => {
     const result = await resolveModelAndLimits(
-      { selectedModel: "gpt-5.5" },
-      makeThread({ selectedModel: "gpt-5.5" }),
+      { selectedModel: PREMIUM },
+      makeThread({ selectedModel: PREMIUM }),
     );
     expect(result.fallbackInfo.fellBack).toBe(false);
-    expect(result.selectedModel).toBe("gpt-5.5");
+    expect(result.selectedModel).toBe(PREMIUM);
   });
 
   it("never falls back to the model that is over its limit (negative)", async () => {
-    // A GPT-6 Luna turn over its own limit must not "fall back" to itself.
+    // A GPT-6 Luna turn over its own limit must not "fall back" to itself;
+    // the chain has nothing else, so the turn stays put.
     (MODEL_CONFIGS["gpt-6-luna"] as any).deploymentName = "gpt6-luna-dep";
-    (MODEL_CONFIGS["gpt-5.6-luna"] as any).deploymentName = "luna56-dep";
     const result = await resolveModelAndLimits(
       { selectedModel: "gpt-6-luna" },
       makeThread({ selectedModel: "gpt-6-luna" }),
     );
-    expect(result.selectedModel).toBe("gpt-5.6-luna");
+    expect(result.fallbackInfo.fellBack).toBe(false);
+    expect(result.selectedModel).toBe("gpt-6-luna");
   });
 });
 
 describe("resolveModelAndLimits — the selected model must be deployed", () => {
-  const TOUCHED = [DEFAULT_MODEL, "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"] as const;
+  const TOUCHED = [DEFAULT_MODEL, "gpt-6-luna", "claude-sonnet-5-5"] as const;
   const saved: Record<string, string | undefined> = {};
   beforeEach(() => {
     for (const id of TOUCHED) {
@@ -199,7 +186,7 @@ describe("resolveModelAndLimits — the selected model must be deployed", () => 
 
   it("uses the server default when the sent model has no deployment", async () => {
     (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName = "default-dep";
-    const undeployed = DEFAULT_MODEL === "gpt-6-sol" ? "gpt-6-luna" : "gpt-6-sol";
+    const undeployed = "claude-sonnet-5-5";
     const result = await resolveModelAndLimits(
       { selectedModel: undeployed },
       makeThread({ selectedModel: undefined }),
@@ -209,13 +196,13 @@ describe("resolveModelAndLimits — the selected model must be deployed", () => 
   });
 
   it("uses the deployed fallback chain when the server default has no deployment either", async () => {
-    (MODEL_CONFIGS["gpt-5.6-luna"] as any).deploymentName = "luna56-dep";
+    (MODEL_CONFIGS["gpt-6-luna"] as any).deploymentName = "luna-dep";
     const result = await resolveModelAndLimits(
       { selectedModel: DEFAULT_MODEL },
       makeThread({ selectedModel: undefined }),
     );
-    expect(result.selectedModel).toBe("gpt-5.6-luna");
-    expect(result.modelDeployment).toBe("luna56-dep");
+    expect(result.selectedModel).toBe("gpt-6-luna");
+    expect(result.modelDeployment).toBe("luna-dep");
   });
 
   it("throws when no deployed model is available (negative)", async () => {
@@ -230,27 +217,26 @@ describe("resolveModelAndLimits — the selected model must be deployed", () => 
 
 describe("resolveModelAndLimits — limit exceeded triggers fallback", () => {
   it("returns fellBack:true and switches to fallbackModel when limit is exceeded", async () => {
-    // gpt-5.5 has fallbackModel "gpt-5.4-mini"
     mockCheckLimits.mockResolvedValue({
       exceeded: true,
-      fallbackModel: "gpt-5.4-mini",
+      fallbackModel: PINNED_MODEL,
       limitType: "tokens",
       currentUsage: 50_000,
       limit: 40_000,
     });
 
-    const thread = makeThread({ selectedModel: "gpt-5.5" });
-    const result = await resolveModelAndLimits({ selectedModel: "gpt-5.5" }, thread);
+    const thread = makeThread({ selectedModel: PREMIUM });
+    const result = await resolveModelAndLimits({ selectedModel: PREMIUM }, thread);
 
     expect(result.fallbackInfo.fellBack).toBe(true);
     if (result.fallbackInfo.fellBack) {
       expect(result.fallbackInfo.reason).toBe("perModel");
-      expect(result.fallbackInfo.originalModel).toBe("gpt-5.5");
-      expect(result.fallbackInfo.fallbackModel).toBe("gpt-5.4-mini");
+      expect(result.fallbackInfo.originalModel).toBe(PREMIUM);
+      expect(result.fallbackInfo.fallbackModel).toBe(PINNED_MODEL);
       expect(result.fallbackInfo.limitType).toBe("tokens");
     }
-    expect(result.selectedModel).toBe("gpt-5.4-mini");
-    expect(result.modelDeployment).toBe("mini-deployment-test");
+    expect(result.selectedModel).toBe(PINNED_MODEL);
+    expect(result.modelDeployment).toBe("pinned-deployment-test");
   });
 });
 
@@ -263,22 +249,22 @@ describe("resolveModelAndLimits — per-user budget cap (highest precedence)", (
       limitUsd: 3,
     });
     mockGetDowngradeTargets.mockReturnValue({
-      hardCapSet: ["gpt-5.4-mini"],
+      hardCapSet: [PINNED_MODEL],
       intentByClass: {},
     });
 
     // User explicitly picked gpt-5.5 this turn — cap must still override it.
-    const thread = makeThread({ selectedModel: "gpt-5.5" });
-    const result = await resolveModelAndLimits({ selectedModel: "gpt-5.5" }, thread);
+    const thread = makeThread({ selectedModel: PREMIUM });
+    const result = await resolveModelAndLimits({ selectedModel: PREMIUM }, thread);
 
     expect(result.fallbackInfo.fellBack).toBe(true);
     if (result.fallbackInfo.fellBack) {
       expect(result.fallbackInfo.reason).toBe("cap");
-      expect(result.fallbackInfo.originalModel).toBe("gpt-5.5");
-      expect(result.fallbackInfo.fallbackModel).toBe("gpt-5.4-mini");
+      expect(result.fallbackInfo.originalModel).toBe(PREMIUM);
+      expect(result.fallbackInfo.fallbackModel).toBe(PINNED_MODEL);
       expect(result.fallbackInfo.limitType).toBe("cost");
     }
-    expect(result.selectedModel).toBe("gpt-5.4-mini");
+    expect(result.selectedModel).toBe(PINNED_MODEL);
     // Per-model CheckLimits must NOT run once the cap already downgraded.
     expect(mockCheckLimits).not.toHaveBeenCalled();
   });
@@ -287,30 +273,41 @@ describe("resolveModelAndLimits — per-user budget cap (highest precedence)", (
     mockCheckUserBudget.mockResolvedValue({ exceeded: true, window: "weekly", currentUsd: 9, limitUsd: 7 });
     mockGetDowngradeTargets.mockReturnValue({ hardCapSet: [], intentByClass: {} });
 
-    const thread = makeThread({ selectedModel: "gpt-5.5" });
-    const result = await resolveModelAndLimits({ selectedModel: "gpt-5.5" }, thread);
+    const thread = makeThread({ selectedModel: PREMIUM });
+    const result = await resolveModelAndLimits({ selectedModel: PREMIUM }, thread);
 
     expect(result.fallbackInfo.fellBack).toBe(false);
-    expect(result.selectedModel).toBe("gpt-5.5");
+    expect(result.selectedModel).toBe(PREMIUM);
   });
 
   it("does not 'downgrade' when the cap target equals the current model", async () => {
     mockCheckUserBudget.mockResolvedValue({ exceeded: true, window: "daily", currentUsd: 4, limitUsd: 3 });
-    mockGetDowngradeTargets.mockReturnValue({ hardCapSet: ["gpt-5.4-mini"], intentByClass: {} });
+    mockGetDowngradeTargets.mockReturnValue({ hardCapSet: [PINNED_MODEL], intentByClass: {} });
 
-    const thread = makeThread({ selectedModel: "gpt-5.4-mini" });
-    const result = await resolveModelAndLimits({ selectedModel: "gpt-5.4-mini" }, thread);
+    const thread = makeThread({ selectedModel: PINNED_MODEL });
+    const result = await resolveModelAndLimits({ selectedModel: PINNED_MODEL }, thread);
 
     expect(result.fallbackInfo.fellBack).toBe(false);
-    expect(result.selectedModel).toBe("gpt-5.4-mini");
+    expect(result.selectedModel).toBe(PINNED_MODEL);
   });
 });
 
 describe("resolveModelAndLimits — intent-based downgrade", () => {
+  // The default model needs a deployment here: without one the turn first
+  // moves to the deployed fallback (GPT-6 Luna), which hides the downgrade.
+  let savedDefault: string | undefined;
+  beforeEach(() => {
+    savedDefault = (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName;
+    (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName = "default-test";
+  });
+  afterEach(() => {
+    (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName = savedDefault;
+  });
+
   it("downgrades by intent when there is NO explicit pick", async () => {
     mockGetDowngradeTargets.mockReturnValue({
       hardCapSet: [],
-      intentByClass: { coding: "gpt-5.4-mini" },
+      intentByClass: { coding: PINNED_MODEL },
     });
     // No payload.selectedModel and thread stays at DEFAULT_MODEL → not explicit.
     const thread = makeThread({ selectedModel: DEFAULT_MODEL, intent: "coding" });
@@ -319,28 +316,28 @@ describe("resolveModelAndLimits — intent-based downgrade", () => {
     expect(result.fallbackInfo.fellBack).toBe(true);
     if (result.fallbackInfo.fellBack) {
       expect(result.fallbackInfo.reason).toBe("intent");
-      expect(result.fallbackInfo.fallbackModel).toBe("gpt-5.4-mini");
+      expect(result.fallbackInfo.fallbackModel).toBe(PINNED_MODEL);
     }
-    expect(result.selectedModel).toBe("gpt-5.4-mini");
+    expect(result.selectedModel).toBe(PINNED_MODEL);
   });
 
   it("RESPECTS an explicit pick (no intent downgrade when payload.selectedModel set)", async () => {
     mockGetDowngradeTargets.mockReturnValue({
       hardCapSet: [],
-      intentByClass: { coding: "gpt-5.4-mini" },
+      intentByClass: { coding: PINNED_MODEL },
     });
     const thread = makeThread({ selectedModel: DEFAULT_MODEL, intent: "coding" });
-    const result = await resolveModelAndLimits({ selectedModel: "gpt-5.5" }, thread);
+    const result = await resolveModelAndLimits({ selectedModel: PREMIUM }, thread);
 
     expect(result.fallbackInfo.fellBack).toBe(false);
-    expect(result.selectedModel).toBe("gpt-5.5");
+    expect(result.selectedModel).toBe(PREMIUM);
   });
 
   it("cap takes precedence over intent", async () => {
     mockCheckUserBudget.mockResolvedValue({ exceeded: true, window: "daily", currentUsd: 4, limitUsd: 3 });
     mockGetDowngradeTargets.mockReturnValue({
-      hardCapSet: ["gpt-5.4-mini"],
-      intentByClass: { coding: "gpt-5.5" },
+      hardCapSet: [PINNED_MODEL],
+      intentByClass: { coding: PREMIUM },
     });
     const thread = makeThread({ selectedModel: DEFAULT_MODEL, intent: "coding" });
     const result = await resolveModelAndLimits({}, thread);
@@ -349,17 +346,17 @@ describe("resolveModelAndLimits — intent-based downgrade", () => {
     if (result.fallbackInfo.fellBack) {
       expect(result.fallbackInfo.reason).toBe("cap");
     }
-    expect(result.selectedModel).toBe("gpt-5.4-mini");
+    expect(result.selectedModel).toBe(PINNED_MODEL);
   });
 });
 
 describe("resolveModelAndLimits — cap downgrade respects vision capability", () => {
   // Cheapest hard-cap target first (DeepSeek, text-only) then a vision-capable
-  // one (gpt-5.6-luna). A text turn should take the cheapest; an image turn must skip
+  // one (gpt-6-luna). A text turn should take the cheapest; an image turn must skip
   // the text-only model and take the cheapest VISION-capable target instead —
   // otherwise the image turn would be routed to a model that can't see it.
   const VISIONLESS = "DeepSeek-V4-Pro" as const;
-  const VISION_CHEAP = "gpt-5.6-luna" as const;
+  const VISION_CHEAP = "gpt-6-luna" as const;
   let savedVisionless: string | undefined;
   let savedVision: string | undefined;
 
@@ -367,7 +364,7 @@ describe("resolveModelAndLimits — cap downgrade respects vision capability", (
     savedVisionless = (MODEL_CONFIGS[VISIONLESS] as any).deploymentName;
     savedVision = (MODEL_CONFIGS[VISION_CHEAP] as any).deploymentName;
     (MODEL_CONFIGS[VISIONLESS] as any).deploymentName = "deepseek-test";
-    (MODEL_CONFIGS[VISION_CHEAP] as any).deploymentName = "kimi-test";
+    (MODEL_CONFIGS[VISION_CHEAP] as any).deploymentName = "luna-test";
     // Sanity: the fix relies on these real capability flags.
     expect(MODEL_CONFIGS[VISIONLESS].capabilities ?? []).not.toContain("vision");
     expect(MODEL_CONFIGS[VISION_CHEAP].capabilities ?? []).toContain("vision");
@@ -383,65 +380,65 @@ describe("resolveModelAndLimits — cap downgrade respects vision capability", (
   });
 
   it("routes a TEXT-only capped turn to the cheapest target (text-only allowed)", async () => {
-    const thread = makeThread({ selectedModel: "gpt-5.5" });
-    const result = await resolveModelAndLimits({ selectedModel: "gpt-5.5" }, thread);
+    const thread = makeThread({ selectedModel: PREMIUM });
+    const result = await resolveModelAndLimits({ selectedModel: PREMIUM }, thread);
     expect(result.selectedModel).toBe(VISIONLESS);
   });
 
   it("routes an IMAGE-bearing capped turn to the cheapest VISION target, NOT the text-only one", async () => {
-    const thread = makeThread({ selectedModel: "gpt-5.5" });
+    const thread = makeThread({ selectedModel: PREMIUM });
     const result = await resolveModelAndLimits(
-      { selectedModel: "gpt-5.5", multimodalImages: ["data:image/png;base64,AAAA"] },
+      { selectedModel: PREMIUM, multimodalImages: ["data:image/png;base64,AAAA"] },
       thread,
     );
     expect(result.selectedModel).toBe(VISION_CHEAP);
     expect(result.selectedModel).not.toBe(VISIONLESS);
   });
 
-  it("does not downgrade an IMAGE-bearing capped turn when no target has vision (Kimi has none)", async () => {
-    const savedKimi = (MODEL_CONFIGS["Kimi-K2.6"] as any).deploymentName;
-    (MODEL_CONFIGS["Kimi-K2.6"] as any).deploymentName = "kimi-test";
+  it("does not downgrade an IMAGE-bearing capped turn when no target has vision (Grok has none)", async () => {
+    const savedGrok = (MODEL_CONFIGS["grok-4.3"] as any).deploymentName;
+    (MODEL_CONFIGS["grok-4.3"] as any).deploymentName = "grok-test";
     mockGetDowngradeTargets.mockReturnValue({
-      hardCapSet: [VISIONLESS, "Kimi-K2.6"],
+      hardCapSet: [VISIONLESS, "grok-4.3"],
       intentByClass: {},
     });
     try {
-      const thread = makeThread({ selectedModel: "gpt-5.5" });
+      const thread = makeThread({ selectedModel: PREMIUM });
       const result = await resolveModelAndLimits(
-        { selectedModel: "gpt-5.5", multimodalImages: ["data:image/png;base64,AAAA"] },
+        { selectedModel: PREMIUM, multimodalImages: ["data:image/png;base64,AAAA"] },
         thread,
       );
       expect(result.fallbackInfo.fellBack).toBe(false);
-      expect(result.selectedModel).toBe("gpt-5.5");
+      expect(result.selectedModel).toBe(PREMIUM);
     } finally {
-      (MODEL_CONFIGS["Kimi-K2.6"] as any).deploymentName = savedKimi;
+      (MODEL_CONFIGS["grok-4.3"] as any).deploymentName = savedGrok;
     }
   });
 });
 
 describe("resolveModelAndLimits — intent downgrade respects vision capability", () => {
-  let savedKimi: string | undefined;
+  let savedGrok: string | undefined;
   let savedDefault: string | undefined;
   beforeEach(() => {
-    savedKimi = (MODEL_CONFIGS["Kimi-K2.6"] as any).deploymentName;
+    savedGrok = (MODEL_CONFIGS["grok-4.3"] as any).deploymentName;
     savedDefault = (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName;
-    (MODEL_CONFIGS["Kimi-K2.6"] as any).deploymentName = "kimi-test";
+    (MODEL_CONFIGS["grok-4.3"] as any).deploymentName = "grok-test";
     // The image turn stays on the default model, which then needs a deployment.
     (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName = "default-test";
     mockGetDowngradeTargets.mockReturnValue({
       hardCapSet: [],
-      intentByClass: { translation: "Kimi-K2.6" },
+      intentByClass: { translation: "grok-4.3" },
     });
   });
   afterEach(() => {
-    (MODEL_CONFIGS["Kimi-K2.6"] as any).deploymentName = savedKimi;
+    (MODEL_CONFIGS["grok-4.3"] as any).deploymentName = savedGrok;
     (MODEL_CONFIGS[DEFAULT_MODEL] as any).deploymentName = savedDefault;
   });
 
   it("routes a TEXT turn to the intent target without vision", async () => {
     const thread = makeThread({ selectedModel: DEFAULT_MODEL, intent: "translation" });
     const result = await resolveModelAndLimits({}, thread);
-    expect(result.selectedModel).toBe("Kimi-K2.6");
+    expect(result.selectedModel).toBe("grok-4.3");
   });
 
   it("keeps an IMAGE turn on its model when the intent target has no vision", async () => {
@@ -505,7 +502,7 @@ describe("resolveModelAndLimits — reasoning effort", () => {
     // Override only the downgrade TARGET. Resolving the effort before the
     // downgrade (the old order) would miss this entirely.
     process.env.REASONING_EFFORT_OVERRIDES = JSON.stringify({
-      [PINNED_MODEL]: "minimal",
+      [PINNED_MODEL]: "medium",
     });
     resetReasoningEffortOverridesCache();
     // The CheckLimits mock's inferred return type is the narrow
@@ -518,17 +515,70 @@ describe("resolveModelAndLimits — reasoning effort", () => {
       limit: 40_000,
     } as unknown as { exceeded: boolean });
     try {
-      const thread = makeThread({ selectedModel: "gpt-5.5" });
+      const thread = makeThread({ selectedModel: PREMIUM });
       const result = await resolveModelAndLimits(
-        { selectedModel: "gpt-5.5" },
+        { selectedModel: PREMIUM },
         thread,
       );
       expect(result.selectedModel).toBe(PINNED_MODEL);
-      expect(result.effectiveReasoningEffort).toBe("minimal");
+      expect(result.effectiveReasoningEffort).toBe("medium");
     } finally {
       if (saved === undefined) delete process.env.REASONING_EFFORT_OVERRIDES;
       else process.env.REASONING_EFFORT_OVERRIDES = saved;
       resetReasoningEffortOverridesCache();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Retired model ids (LEGACY_MODEL_ALIASES)
+// ---------------------------------------------------------------------------
+
+describe("resolveModelAndLimits — a thread or tab that names a retired model", () => {
+  const TOUCHED = ["gpt-6.2-sol", "claude-sonnet-5-5"] as const;
+  const saved: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    for (const id of TOUCHED) saved[id] = MODEL_CONFIGS[id].deploymentName;
+    (MODEL_CONFIGS["gpt-6.2-sol"] as any).deploymentName = "sol-dep";
+    (MODEL_CONFIGS["claude-sonnet-5-5"] as any).deploymentName = "sonnet55-dep";
+  });
+  afterEach(() => {
+    for (const id of TOUCHED) (MODEL_CONFIGS[id] as any).deploymentName = saved[id];
+  });
+
+  it("runs a thread stored on gpt-6.1-sol on gpt-6.2-sol", async () => {
+    const thread = makeThread({ selectedModel: "gpt-6.1-sol" as never });
+    const result = await resolveModelAndLimits({}, thread);
+    expect(result.selectedModel).toBe("gpt-6.2-sol");
+    expect(result.modelDeployment).toBe("sol-dep");
+    expect(result.fallbackInfo.fellBack).toBe(false);
+  });
+
+  it("runs a thread stored on a retired Claude model on claude-sonnet-5-5", async () => {
+    const thread = makeThread({ selectedModel: "claude-sonnet-5" as never });
+    const result = await resolveModelAndLimits({}, thread);
+    expect(result.selectedModel).toBe("claude-sonnet-5-5");
+    expect(result.modelDeployment).toBe("sonnet55-dep");
+  });
+
+  it("maps a retired id sent by a tab loaded before the retirement", async () => {
+    const thread = makeThread({ selectedModel: "gpt-6.2-sol" });
+    const result = await resolveModelAndLimits(
+      { selectedModel: "gpt-5.4-mini" as never },
+      thread,
+    );
+    expect(result.selectedModel).toBe(PINNED_MODEL);
+    expect(result.modelDeployment).toBe("pinned-deployment-test");
+  });
+
+  it("keeps a stored effort the replacement rejects valid (clamped to low)", async () => {
+    // A gpt-5.6 thread could store "none"; GPT-6.2 Sol answers 400 to it.
+    const thread = makeThread({
+      selectedModel: "gpt-5.6-sol" as never,
+      reasoningEffort: "none" as never,
+    });
+    const result = await resolveModelAndLimits({}, thread);
+    expect(result.selectedModel).toBe("gpt-6.2-sol");
+    expect(result.effectiveReasoningEffort).toBe("low");
   });
 });

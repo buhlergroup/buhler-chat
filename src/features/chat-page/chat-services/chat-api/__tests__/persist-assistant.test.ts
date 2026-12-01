@@ -75,8 +75,9 @@ import type { ChatMessageModel } from "../../models";
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const MINI_MODEL_ID = "gpt-5.4-mini" as const;
-const modelConfig = MODEL_CONFIGS[MINI_MODEL_ID];
+// DeepSeek V4 Pro: a current model with no cache-write price.
+const BASE_MODEL_ID = "DeepSeek-V4-Pro" as const;
+const modelConfig = MODEL_CONFIGS[BASE_MODEL_ID];
 
 /** 1 user + 1 assistant (with 1 tool part) → chatMessagesFromUIMessages yields 3 rows */
 function makeMessages(): UIMessage[] {
@@ -137,7 +138,7 @@ describe("persistThread — usage counters", () => {
     // Allow fire-and-forget promises to settle.
     await new Promise((r) => setTimeout(r, 0));
 
-    // Compute expected cost: (1000-200)/1M*0.75 + 200/1M*0.075 + 500/1M*4.50
+    // Compute expected cost: (1000-200)/1M*input + 200/1M*cached + 500/1M*output
     const pricing = modelConfig.pricing;
     const nonCached = 1000 - 200;
     const expectedCost =
@@ -147,7 +148,7 @@ describe("persistThread — usage counters", () => {
 
     expect(mockIncrementUsage).toHaveBeenCalledWith("user-hash", [
       {
-        model: MINI_MODEL_ID,
+        model: BASE_MODEL_ID,
         inputTokens: 1000,
         outputTokens: 500,
         cachedTokens: 200,
@@ -173,7 +174,7 @@ describe("persistThread — usage counters", () => {
 });
 
 describe("persistThread — cache-write tokens", () => {
-  const SOL_MODEL_ID = "gpt-5.6-sol" as const;
+  const SOL_MODEL_ID = "gpt-6.2-sol" as const;
   const solConfig = MODEL_CONFIGS[SOL_MODEL_ID];
 
   it("bills cache writes at cacheWritePerMillion and pulls them out of plain input", async () => {
@@ -218,7 +219,7 @@ describe("persistThread — cache-write tokens", () => {
     mockUpdateThreadUsage.mockClear();
     mockUpsert.mockResolvedValue({ status: "OK" as const });
 
-    // gpt-5.4-mini has no cacheWritePerMillion — the provider does not
+    // DeepSeek V4 Pro has no cacheWritePerMillion — the provider does not
     // surcharge writes there, so a reported write count must not change cost.
     await persistThread({
       threadId: "thread-cw-002",
@@ -283,7 +284,7 @@ describe("persistThread — cache-write tokens", () => {
 
     expect(mockReportCacheWriteTokens).toHaveBeenCalledWith(
       0,
-      MINI_MODEL_ID,
+      BASE_MODEL_ID,
       expect.objectContaining({ threadId: "thread-persist-001" }),
     );
   });
@@ -474,17 +475,17 @@ describe("persistThread — turn-shape metric dimensions", () => {
     };
     expect(mockReportPromptTokens).toHaveBeenCalledWith(
       1000,
-      MINI_MODEL_ID,
+      BASE_MODEL_ID,
       "user",
       expected,
     );
     expect(mockReportCachedTokens).toHaveBeenCalledWith(
       200,
-      MINI_MODEL_ID,
+      BASE_MODEL_ID,
       expected,
     );
     expect(mockReportUserChatMessage).toHaveBeenCalledWith(
-      MINI_MODEL_ID,
+      BASE_MODEL_ID,
       expected,
     );
   });
@@ -496,7 +497,7 @@ describe("persistThread — turn-shape metric dimensions", () => {
     await persistThread({ ...BASE_PAYLOAD, messages: makeMessages() });
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(mockReportCachedTokens).toHaveBeenCalledWith(200, MINI_MODEL_ID, {
+    expect(mockReportCachedTokens).toHaveBeenCalledWith(200, BASE_MODEL_ID, {
       threadId: "thread-persist-001",
       stepCount: 0,
       toolCallCount: 0,
@@ -507,9 +508,9 @@ describe("persistThread — turn-shape metric dimensions", () => {
 describe("persistThread — a turn on several models", () => {
   // The chat model plus a sub-agent / web_search on another model, each
   // priced by the caller (copilot-runtime/usage-cost.ts).
-  const LUNA = "gpt-5.6-luna";
+  const LUNA = "gpt-6-luna";
   const byModel = [
-    { model: MINI_MODEL_ID, inputTokens: 1000, outputTokens: 500, cachedTokens: 200, cacheWriteTokens: 0, costUsd: 0.003 },
+    { model: BASE_MODEL_ID, inputTokens: 1000, outputTokens: 500, cachedTokens: 200, cacheWriteTokens: 0, costUsd: 0.003 },
     { model: LUNA, inputTokens: 4000, outputTokens: 300, cachedTokens: 1000, cacheWriteTokens: 0, costUsd: 0.001 },
   ];
   const payload = {
@@ -545,20 +546,20 @@ describe("persistThread — a turn on several models", () => {
 
     const attrs = { threadId: "thread-multi-001", stepCount: 0, toolCallCount: 0 };
     expect(mockReportPromptTokens.mock.calls).toEqual([
-      [1000, MINI_MODEL_ID, "user", attrs],
+      [1000, BASE_MODEL_ID, "user", attrs],
       [4000, LUNA, "user", attrs],
     ]);
     expect(mockReportCompletionTokens.mock.calls).toEqual([
-      [500, MINI_MODEL_ID, { ...attrs, totalTokens: 1500, inputTokens: 1000 }],
+      [500, BASE_MODEL_ID, { ...attrs, totalTokens: 1500, inputTokens: 1000 }],
       [300, LUNA, { ...attrs, totalTokens: 4300, inputTokens: 4000 }],
     ]);
     expect(mockReportCachedTokens.mock.calls).toEqual([
-      [200, MINI_MODEL_ID, attrs],
+      [200, BASE_MODEL_ID, attrs],
       [1000, LUNA, attrs],
     ]);
     expect(mockReportCacheWriteTokens).toHaveBeenCalledTimes(2);
     // One user message per turn, under the chat model: the prompt count is not inflated.
-    expect(mockReportUserChatMessage.mock.calls).toEqual([[MINI_MODEL_ID, attrs]]);
+    expect(mockReportUserChatMessage.mock.calls).toEqual([[BASE_MODEL_ID, attrs]]);
   });
 });
 

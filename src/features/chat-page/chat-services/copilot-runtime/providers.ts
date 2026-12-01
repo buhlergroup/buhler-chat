@@ -23,7 +23,9 @@ import { copilotProviderFor } from "./runtime-flag";
  * The runtime calls the token callback before each model request and caches
  * nothing; getBearerTokenProvider caches and refreshes.
  *
- * Foundry Chat Completions models are not wired on this path (PoC scope).
+ * Foundry Chat Completions models are not wired on this path (PoC scope),
+ * except a Foundry model with `copilotProvider: "azure"` (Kimi K3.1 Pro),
+ * which the azure provider serves through the Responses API.
  */
 export const AZURE_PROVIDER = "azure";
 export const ANTHROPIC_PROVIDER = "anthropic";

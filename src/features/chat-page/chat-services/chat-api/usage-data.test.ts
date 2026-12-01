@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { computeRequestUsage, computeTokenCostUsd } from "./usage-data";
 
 const modelConfig = {
-  id: "gpt-5.5",
+  id: "gpt-6.2-sol",
   pricing: { inputPerMillion: 5, outputPerMillion: 30, cachedInputPerMillion: 0.5 },
   contextWindow: 1_000_000,
 } as const;
@@ -18,7 +18,7 @@ describe("computeRequestUsage", () => {
     expect(u.totalTokens).toBe(1200);
     // (600/1e6)*5 + (400/1e6)*0.5 + (200/1e6)*30 = 0.003 + 0.0002 + 0.006
     expect(u.costUsd).toBeCloseTo(0.0092, 6);
-    expect(u.model).toBe("gpt-5.5");
+    expect(u.model).toBe("gpt-6.2-sol");
   });
 
   it("computes context usage percent against the model window", () => {

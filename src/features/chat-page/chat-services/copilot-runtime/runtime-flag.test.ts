@@ -27,4 +27,14 @@ describe("copilotProviderFor", () => {
     expect(copilotProviderFor({ supportsResponsesAPI: false, deploymentName: "d" })).toBeUndefined();
     expect(copilotProviderFor({ supportsResponsesAPI: true })).toBeUndefined();
   });
+
+  it("serves a Foundry model with copilotProvider through that provider (Kimi K3.1 Pro)", () => {
+    expect(
+      copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, deploymentName: "d", copilotProvider: "azure" }),
+    ).toBe("azure");
+    // No deployment, no provider (negative).
+    expect(
+      copilotProviderFor({ provider: "foundry", supportsResponsesAPI: false, copilotProvider: "azure" }),
+    ).toBeUndefined();
+  });
 });
