@@ -12,6 +12,8 @@ import { extensionTool } from "./extension-tool";
 import { buildExtensionToolKey } from "./tool-key";
 import { mcpExtensionTools } from "./mcp-tool";
 import { loadSkillTool } from "./load-skill";
+import { searchPastChatsTool } from "./search-past-chats";
+import { pastChatSearchAllowed, pastChatSearchEnabled, userKeyOf } from "./past-chats-search";
 import { fetchSharePointFileTool, findSharePointFilesTool } from "./sharepoint-files";
 import { SharePointFileSession } from "@/features/persona-page/persona-services/sharepoint-files/sharepoint-file-access";
 import { readSharePointFileLimits } from "@/features/persona-page/persona-services/sharepoint-files/sharepoint-file-limits";
@@ -54,6 +56,26 @@ export async function buildToolset(
   // Current time — always available. Lets the model fetch the user's local
   // datetime on demand instead of baking it into the (cache-sensitive) prompt.
   entries.push(["get_current_time", getCurrentTimeTool(ctx)]);
+
+  // The user's own earlier chats (keyword search). Present on every turn
+  // while SEARCH_PAST_CHATS_ENABLED is on, so the tool list stays the same
+  // from turn to turn (prompt cache). Not in a temporary chat, and not where
+  // tools of other people run (pastChatSearchAllowed); both are fixed per
+  // chat. Top level only: the chat's own agent (and the runtime's sub-agents,
+  // which share this toolset) searches; persona sub-agent toolsets do not get
+  // a second copy with its own call budget.
+  if (
+    (ctx.depth ?? 0) === 0 &&
+    pastChatSearchEnabled() &&
+    pastChatSearchAllowed({
+      isTemporaryThread: ctx.isTemporaryThread,
+      agentOwnerId: ctx.agentOwnerId,
+      userKey: userKeyOf(ctx.user ?? ""),
+      extensionOwnerIds: (ctx.extensions ?? []).map(({ extension }) => extension.userId),
+    })
+  ) {
+    entries.push(["search_past_chats", searchPastChatsTool(ctx)]);
+  }
 
   // Agent skills — only when the agent has skills the user may use.
   if ((ctx.skills?.length ?? 0) > 0) {

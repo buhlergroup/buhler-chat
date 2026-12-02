@@ -600,6 +600,11 @@ export interface ThreadContext {
   subAgentIds: string[] | undefined;
   defaultTools: DefaultTools | undefined;
   extensions: string[];
+  /**
+   * The user id (partition key) of the owner of the thread's agent, read
+   * from the agent's row. Undefined for a thread without an agent.
+   */
+  agentOwnerId?: string;
   attachedFiles: AttachedFileModel[];
   /**
    * Stable identifier for this turn. Stamped on the user row written at
@@ -909,6 +914,7 @@ export async function loadThreadContext(
     subAgentIds: agentLists.subAgentIds,
     defaultTools: thread.defaultTools,
     extensions,
+    ...(threadAgent.persona ? { agentOwnerId: threadAgent.persona.userId } : {}),
     attachedFiles: thread.attachedFiles ?? [],
     turnId,
     compaction,
