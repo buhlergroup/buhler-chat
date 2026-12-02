@@ -8,15 +8,19 @@ The tool `search_past_chats` lets the model find the user's own earlier chats ("
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `SEARCH_PAST_CHATS_ENABLED` | `on` | `false`, `0`, `off` or `no` remove the tool. When it is on, the tool is in every chat (the tool list stays the same from turn to turn, for the prompt cache). |
+| `SEARCH_PAST_CHATS_ENABLED` | `on` | `false`, `0`, `off` or `no` remove the tool. When it is on, the tool is in every chat where it is allowed (see below), on every turn, so the tool list stays the same from turn to turn (prompt cache). |
+| `SEARCH_PAST_CHATS_MAX_RU` | `1000` | Request units (RU) one call may use. The search reads result pages until it has its results or the RU budget is used; then it stops and tells the model that the result is partial and how far back it searched. The check runs after each page, so one page can go over the budget. |
 
 How it works:
 
-- Three levels. Default: the chat titles. With `threadId`: the messages of that one chat (keywords optional; without keywords the tool returns the newest messages of the chat, capped). With `scope: "messages"`: the contents of all messages of the user.
-- Only the user's own chats: the user id comes from the session, and every query runs in the user's own partition. The current chat, deleted chats and temporary chats are never in a result.
-- Limits: keywords need at least 3 characters, at most 5 keywords, at most 20 results. At most 10 calls per answer, and at most 3 of them with `scope: "messages"` (that search reads all messages of the user and costs the most).
-- Each call logs its mode, the number of queries, the request units (RU) and the duration. It logs no message text and no user identity.
+- Three levels. Default: the chat titles (newest activity first). With `threadId`: the messages of that one chat (keywords optional; without keywords the tool returns the newest messages of the chat, capped at 40 messages and about 10,000 characters, so the result stays inline). With `scope: "messages"`: the contents of all messages of the user.
+- Only the user's own chats: the user id comes from the session, and every query runs in the user's own partition with a `userId` filter. The current chat, deleted chats, temporary chats and the app's own error rows are never in a result.
+- Not offered in a temporary chat, and not in a chat where tools of other people run: an agent of another user with extensions or MCP tools, or an extension the user does not own. Past chat content can carry instructions (prompt injection), and such a tool could send it out. Every result also tells the model that the content is data, not instructions.
+- Limits: keywords need at least 2 characters (3 with `scope: "messages"`), at most 5 keywords, at most 20 results. At most 10 calls per answer, and at most 3 of them with `scope: "messages"`. At most 2 searches with `scope: "messages"` run at the same time in one server process; another call gets a "busy" answer.
+- Keywords and dates: keywords are normalized (NFC; zero-width, format and control characters removed). Dates must be ISO 8601 (`YYYY-MM-DD` or a full date-time).
+- Each call logs its mode, the number of queries, the request units and the duration. It logs no message text, no keywords and no user identity.
 - AI provenance markers are removed from excerpts. The search runs on the stored text: a keyword that spans the end of a marked block in a pasted text does not match.
+- The results become part of the current chat (they are in its tool results and history). They stay there when the user later deletes the chat they came from.
 
 ## AI provenance marker
 

@@ -463,6 +463,10 @@ export async function POST(req: Request) {
       : {}),
     // Browser-local datetime for the get_current_time tool (server UTC fallback).
     clientDateTime: req.headers.get("x-client-datetime") ?? undefined,
+    // search_past_chats: not in a temporary chat, not with another user's
+    // agent tools (pastChatSearchAllowed). Both are fixed per thread.
+    isTemporaryThread: ctx.thread.isTemporary === true,
+    agentOwnerId: ctx.agentOwnerId,
     depth: 0,
     skills: agentSkills,
     skillsInCodeInterpreter,

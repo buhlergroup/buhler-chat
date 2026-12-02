@@ -11,7 +11,10 @@ import type { PersonaFileSourceModel } from "@/features/persona-page/persona-ser
  * Constructed once per request at the callsite that owns the chat thread.
  */
 export interface ToolContext {
-  /** The authenticated user's hashed ID. */
+  /**
+   * The authenticated user's e-mail (the chat route passes ThreadContext
+   * user.id, which is the e-mail). Its sha256 hash is the user's partition key.
+   */
   user: string;
   /** ID of the current chat thread. */
   threadId: string;
@@ -59,6 +62,14 @@ export interface ToolContext {
    * documents or with uploads the agent can index (index_document).
    */
   searchDocumentsAlways?: boolean;
+  /** True in a temporary chat: search_past_chats is not offered there. */
+  isTemporaryThread?: boolean;
+  /**
+   * The user id (partition key) of the owner of the chat's agent. Undefined
+   * for a chat without an agent. search_past_chats is not offered when
+   * another user's agent runs extensions or MCP tools in the chat.
+   */
+  agentOwnerId?: string;
   /**
    * Recursion guard for buildToolset.
    * 0 = top-level call; sub-agent contexts use depth + 1.
