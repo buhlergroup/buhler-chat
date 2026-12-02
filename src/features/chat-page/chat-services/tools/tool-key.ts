@@ -36,7 +36,7 @@ const MAX_TOOL_NAME_LENGTH = 64;
  * `_`), because the nanoid alphabet in `uniqueId` is strictly
  * alphanumeric. None of the fixed built-in tool keys registered below
  * ("search_documents", "search_company_content", "get_current_time",
- * "call_sub_agent", "search_sub_agent") have an underscore at that
+ * "search_past_chats", "call_sub_agent", "search_sub_agent") have an underscore at that
  * position, so extension keys never collide with them *today* — but
  * nothing enforces that structurally. `buildToolset`'s final assembly
  * loop asserts it at runtime instead of letting a future collision

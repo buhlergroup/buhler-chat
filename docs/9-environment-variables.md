@@ -2,6 +2,22 @@
 
 Refer to the [`.env.example`](../src/.env.example) for the required environment variables
 
+## Search in earlier chats
+
+The tool `search_past_chats` lets the model find the user's own earlier chats ("we talked about X before"). It is a keyword search in the chat history (Cosmos DB `CONTAINS`, case-insensitive, all keywords must match). It uses no search index and no embeddings.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `SEARCH_PAST_CHATS_ENABLED` | `on` | `false`, `0`, `off` or `no` remove the tool. When it is on, the tool is in every chat (the tool list stays the same from turn to turn, for the prompt cache). |
+
+How it works:
+
+- Three levels. Default: the chat titles. With `threadId`: the messages of that one chat (keywords optional; without keywords the tool returns the newest messages of the chat, capped). With `scope: "messages"`: the contents of all messages of the user.
+- Only the user's own chats: the user id comes from the session, and every query runs in the user's own partition. The current chat, deleted chats and temporary chats are never in a result.
+- Limits: keywords need at least 3 characters, at most 5 keywords, at most 20 results. At most 10 calls per answer, and at most 3 of them with `scope: "messages"` (that search reads all messages of the user and costs the most).
+- Each call logs its mode, the number of queries, the request units (RU) and the duration. It logs no message text and no user identity.
+- AI provenance markers are removed from excerpts. The search runs on the stored text: a keyword that spans the end of a marked block in a pasted text does not match.
+
 ## AI provenance marker
 
 The app can mark AI answers in a machine-readable way. The marker is a short, fixed sequence of invisible characters. It helps a reader or a tool find out that a text came from an AI system.
