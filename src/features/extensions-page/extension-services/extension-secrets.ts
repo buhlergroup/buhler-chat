@@ -95,6 +95,10 @@ export const mcpOAuthSecretNames = (extensionId: string) => ({
   clientSecret: `${extensionId}-mcp-oauth-cs`,
 });
 
+// Not a password hash: a deterministic, non-reversible name for the per-user
+// Key Vault entries. Both inputs are identifiers, not secrets, and the same
+// pair must always give the same name (existing entries are found by it), so
+// a salted or slow KDF does not apply here.
 export const mcpOAuthUserKey = (extensionId: string, userId: string): string =>
   createHash("sha256").update(`${extensionId}:${userId}`).digest("hex").slice(0, 48);
 

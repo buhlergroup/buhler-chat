@@ -10,10 +10,17 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Least privilege for GITHUB_TOKEN. Azure login uses the AZURE_CREDENTIALS
+# secret (no OIDC), so no job needs id-token: write.
+permissions:
+  contents: read
+
 jobs:
   build:
     # Only proceed when triggered by a successful Tests run (or manually).
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
 
     steps:
@@ -102,6 +109,8 @@ jobs:
           path: ./site-deploy/Nextjs-site.zip
 
   deploy-development:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     needs: build
     environment:
@@ -147,6 +156,8 @@ jobs:
           package: ${{ github.workspace }}/Nextjs-site.zip
 
   deploy-production:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     needs: build
     environment:

@@ -10,9 +10,16 @@ on:
       - main
       - master
 
+permissions:
+  contents: read
+
 jobs:
   build:
-
+    # upload-sarif writes the analysis to the Security tab.
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

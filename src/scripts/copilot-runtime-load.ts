@@ -165,17 +165,25 @@ async function startFakeServer(): Promise<{ child: ChildProcess; url: string }> 
   return { child, url: `http://127.0.0.1:${port}` };
 }
 
+// The stub is fixed source text. The path of the real providers.ts and the
+// fake endpoint go in through process.env (same process), so no value is
+// spliced into generated code.
 function writeProvidersStub(fakeUrl: string) {
-  const real = originalResolve.call(Module, path.resolve("features/chat-page/chat-services/copilot-runtime/providers.ts"), undefined);
+  process.env.COPILOT_LOAD_REAL_PROVIDERS = originalResolve.call(
+    Module,
+    path.resolve("features/chat-page/chat-services/copilot-runtime/providers.ts"),
+    undefined,
+  );
+  process.env.COPILOT_LOAD_FAKE_BASE_URL = `${fakeUrl}/v1`;
   writeFileSync(
     providersStub,
     [
-      `const real = require(${JSON.stringify(real)});`,
+      "const real = require(process.env.COPILOT_LOAD_REAL_PROVIDERS);",
       "module.exports = {",
       "  ...real,",
       "  buildCopilotInference: () => {",
       "    const r = real.buildCopilotInference();",
-      `    return { providers: r.providers.map((p) => ({ name: p.name, type: "openai", wireApi: "completions", baseUrl: ${JSON.stringify(`${fakeUrl}/v1`)}, apiKey: "fake" })), models: r.models };`,
+      '    return { providers: r.providers.map((p) => ({ name: p.name, type: "openai", wireApi: "completions", baseUrl: process.env.COPILOT_LOAD_FAKE_BASE_URL, apiKey: "fake" })), models: r.models };',
       "  },",
       "};",
     ].join(NL),

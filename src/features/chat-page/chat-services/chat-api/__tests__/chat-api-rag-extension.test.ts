@@ -75,3 +75,26 @@ describe("chat-page.unit.rag-extension.001 — the AI Search extension still sto
     expect(body).toEqual([{ id: created[0].id, content: created[0].content }]);
   });
 });
+
+describe("chat-page.unit.rag-extension.002 — an unexpected error is not sent to the caller", () => {
+  it("answers 500 with a generic message and no error details or stack", async () => {
+    const { ExtensionSimilaritySearch } = await import("../../azure-ai-search/azure-ai-search");
+    const secret = "internal-host.example.invalid failed at /srv/app/search.ts:42";
+    const failure = Object.assign(new Error(secret), { detail: secret });
+    vi.mocked(ExtensionSimilaritySearch).mockRejectedValueOnce(failure);
+
+    const req = new Request("http://localhost/api/document", {
+      method: "POST",
+      headers: { vectors: "embedding", searchName: "s", indexName: "i", authorization: "hashed-user" },
+      body: JSON.stringify({ search: "q" }),
+    });
+
+    const res = await SearchAzureAISimilarDocuments(req);
+    const text = await res.text();
+
+    expect(res.status).toBe(500);
+    expect(JSON.parse(text)).toEqual({ error: "Document search failed" });
+    expect(text).not.toContain("internal-host");
+    expect(text).not.toContain("search.ts");
+  });
+});
