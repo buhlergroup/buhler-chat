@@ -533,8 +533,9 @@ describe("MCP header rows reach only the MCP server origin", () => {
       })
     ).rejects.toThrow();
 
-    const toAs = seen.filter((r) => r.url.startsWith(AS));
-    const toMcp = seen.filter((r) => r.url.startsWith(MCP));
+    // Compare parsed origins, not URL prefixes.
+    const toAs = seen.filter((r) => new URL(r.url).origin === AS);
+    const toMcp = seen.filter((r) => new URL(r.url).origin === MCP);
     // The SDK reached the authorization server (metadata and registration) ...
     expect(toAs.map((r) => new URL(r.url).pathname)).toEqual(
       expect.arrayContaining(["/.well-known/oauth-authorization-server", "/register"])

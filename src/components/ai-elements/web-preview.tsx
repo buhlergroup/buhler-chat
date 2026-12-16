@@ -27,6 +27,24 @@ export type WebPreviewContextValue = {
 
 const WebPreviewContext = createContext<WebPreviewContextValue | null>(null);
 
+/**
+ * The URL the preview frame may load: absolute http(s) only. Anything else
+ * (javascript:, data:, blob:, relative or malformed text) gives undefined, so
+ * typed or passed-in text never runs as script in this page's origin.
+ */
+export const safePreviewUrl = (value: string | undefined): string | undefined => {
+  if (!value) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    return undefined;
+  }
+  return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    ? parsed.href
+    : undefined;
+};
+
 const useWebPreview = () => {
   const context = useContext(WebPreviewContext);
   if (!context) {
@@ -171,7 +189,7 @@ export const WebPreviewBody = ({
       <iframe
         className={cn('size-full', className)}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"
-        src={(src ?? url) || undefined}
+        src={safePreviewUrl(src ?? url)}
         title="Preview"
         {...props}
       />

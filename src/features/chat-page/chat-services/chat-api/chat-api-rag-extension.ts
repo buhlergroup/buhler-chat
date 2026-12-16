@@ -88,6 +88,10 @@ export const SearchAzureAISimilarDocuments = async (req: Request) => {
       error: e instanceof Error ? e.message : String(e),
       stack: e instanceof Error ? e.stack : undefined
     });
-    return new Response(JSON.stringify(e));
+    // Details stay in the server log; the caller gets a generic error only.
+    return new Response(JSON.stringify({ error: "Document search failed" }), {
+      status: 500,
+      headers: { "content-type": "application/json" },
+    });
   }
 };

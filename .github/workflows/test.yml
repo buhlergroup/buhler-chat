@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Checkout only. Artifact uploads use the runner's own token, not GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   unit:
     name: Unit tests + coverage
